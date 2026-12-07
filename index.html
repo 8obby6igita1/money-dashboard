@@ -1815,5 +1815,6 @@ if (new URLSearchParams(location.search).has('oauth_state_id')) {
 }
 route().then(() => api(BASE + '/settings')).then(r => updateAlertsBtn(r.alerts)).catch(() => {});
 </script>
+  <script src="/benefits.js" defer></script>
 </body>
 </html>
