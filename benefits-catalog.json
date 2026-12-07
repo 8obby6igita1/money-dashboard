@@ -48,6 +48,10 @@
       "card": "plat",
       "re": "Disney|Hulu|ESPN|Peacock|Paramount|YouTube|New York Times|NYTimes|WSJ",
       "why": "Keep these on the Platinum: they trigger the $25/month digital entertainment credit."
+    },
+    "amazon": {
+      "card": "amazon",
+      "why": "Personal orders on the Amazon Visa (5% if switched to Prime Visa). Business orders on the Prime Business Card at 5%."
     }
   },
   "cards": [
@@ -747,7 +751,7 @@
           "track": {
             "type": "manual"
           },
-          "how": "3% at Amazon and Whole Foods (5% if this is the Prime Visa and you're a Prime member). Personal Amazon orders went on the Discover and the U.S. Bank cards this year."
+          "how": "3% at Amazon and Whole Foods. Personal Amazon orders ($4,400 this year) went on the Discover at 1%. Since the household has Prime, ask Chase to switch this card to the Prime Visa (no fee) for 5%. Business orders belong on the Prime Business Card."
         }
       ],
       "perks": [],
@@ -901,38 +905,69 @@
       ]
     },
     {
-      "key": "usb0939",
-      "name": "U.S. Bank Business Credit Card",
-      "issuer": "U.S. Bank",
-      "match": {
-        "nameRe": "^U\\.S\\. Bank Business Credit Card|Business Credit Card - "
-      },
-      "role": "corporate",
-      "annualFee": 0,
-      "currency": {
-        "unit": "unknown",
-        "cpp": 1
-      },
-      "earn": {
-        "default": 0
-      },
-      "benefits": [],
-      "perks": [
-        "Product not identified: tell Claude which U.S. Bank card this is to add its benefits."
-      ],
-      "sources": []
-    },
-    {
-      "key": "usb0945",
-      "name": "U.S. Bank Central Bill Account",
+      "key": "primebiz",
+      "name": "Prime Business Card (U.S. Bank)",
       "issuer": "U.S. Bank",
       "match": {
         "nameRe": "Central Bill"
       },
-      "role": "corporate",
+      "role": "business",
       "annualFee": 0,
       "currency": {
-        "unit": "unknown",
+        "unit": "cash back (rewards points, 100 = $1)",
+        "cpp": 1
+      },
+      "earn": {
+        "amazon": 5,
+        "default": 1
+      },
+      "earnNote": "Also 2% automatically on its top three non-Amazon spending categories each statement cycle, and 5% on prepaid travel booked in the U.S. Bank Travel Center. 5% on Amazon covers the first $150,000 per calendar year.",
+      "benefits": [
+        {
+          "id": "pbc-redeem",
+          "name": "Redeem rewards points at Amazon checkout",
+          "value": 0,
+          "cadence": "perk",
+          "enroll": false,
+          "track": {
+            "type": "manual"
+          },
+          "how": "Points sit in the U.S. Bank account (46,746 on Dec 6, about $467). Apply them at Amazon Business checkout or as a statement credit. Points can be lost if the account closes, so don't let them pile up."
+        },
+        {
+          "id": "pbc-prime",
+          "name": "Keep Prime active for the 5% rate",
+          "value": 0,
+          "cadence": "perk",
+          "enroll": false,
+          "track": {
+            "type": "manual"
+          },
+          "how": "The 5% rate requires an active Prime membership. Without Prime it drops to 3%."
+        }
+      ],
+      "perks": [
+        "Equal Monthly Payments (0% APR) on eligible Amazon purchases",
+        "No foreign transaction fees",
+        "Spend management and virtual cards in U.S. Bank"
+      ],
+      "sources": [
+        "https://business.amazon.com/en/blog/prime-business-card-and-amazon-business-card",
+        "https://www.usbank.com/splash/amazon-business/card-transition.html"
+      ]
+    },
+    {
+      "key": "primebiz-card",
+      "name": "Prime Business Card, your card",
+      "issuer": "U.S. Bank",
+      "match": {
+        "nameRe": "Business Credit Card"
+      },
+      "role": "mirror",
+      "mirrorOf": "primebiz",
+      "annualFee": 0,
+      "currency": {
+        "unit": "see Prime Business Card",
         "cpp": 1
       },
       "earn": {
@@ -940,7 +975,7 @@
       },
       "benefits": [],
       "perks": [
-        "Central bill (company-billed) account. Excluded from best-card guidance."
+        "This is the physical card under the Central Bill Account (0945). U.S. Bank reports both to Plaid, so every 0939 transaction also appears on 0945. The Benefits tab counts them once."
       ],
       "sources": []
     }
