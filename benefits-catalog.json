@@ -1,0 +1,948 @@
+{
+  "version": "2026-12-07",
+  "termsCheckedAt": "2026-12-07",
+  "notes": "Card terms change often. The n8n Card Benefits workflow re-checks sources weekly and alerts on changes. Regex fields are case-insensitive and run against merchant_name + name. Cards are matched by name (display_name, official_name, name), not account numbers, because this file is served publicly.",
+  "categories": {
+    "grocery": "QFC|Fred Meyer|Safeway|Albertsons|Whole Foods|Trader Joe|PCC|Metropolitan Market|Haggen|WinCo|Kroger|Town & Country|Grocery Outlet|H Mart|Uwajimaya|99 Ranch",
+    "costcogas": "Costco Gas",
+    "costco": "Costco",
+    "amazon": "Amazon|AMZN",
+    "alaska": "Alaska Air|Hawaiian Air",
+    "united": "United Air|United\\.com",
+    "airline": "Airlines|Air Lines|Delta Air|Southwest|JetBlue|American Air|Spirit Air|Frontier Air|Allegiant|Sun Country|Air Canada|Lufthansa|British Airways",
+    "hotel": "Hotel|Marriott|Courtyard|Hilton|Hyatt|IHG|Holiday Inn|Westin|Sheraton|Resort|Venetian|Mandalay|Bellagio|Inn |Suites|Airbnb|VRBO",
+    "carrental": "National Car|Enterprise Rent|Hertz|Avis|Budget Rent|Alamo|Sixt|Turo",
+    "rideshare": "Uber(?! Eats)|Lyft",
+    "fooddelivery": "Uber Eats|DoorDash|Grubhub|Instacart",
+    "gas": "Shell|Chevron|ARCO|76 |Exxon|Mobil|Texaco|Valero|Circle K|Gas Station",
+    "streaming": "Netflix|Hulu|Disney|Peacock|Paramount|YouTube|Spotify|Max\\b|HBO|Apple\\.com/Bill|Sirius",
+    "tickets": "StubHub|viagogo|Ticketmaster|Live Nation|SeatGeek|AXS",
+    "homeimprovement": "Home Depot|Lowe's|Lowes|Ace Hardware|Dunn Lumber|McLendon",
+    "department": "Nordstrom|Macy|Kohl|Dillard|JCPenney|Bloomingdale|Saks",
+    "drugstore": "Walgreens|CVS|Rite Aid|Bartell",
+    "utilities": "Comcast|Xfinity|Puget Sound Energy|PSE|Sammamish Plateau Water|Republic Services|Waste Management|T-Mobile|Verizon|AT&T|AT T"
+  },
+  "plaidCategoryMap": {
+    "FOOD_AND_DRINK": "dining",
+    "TRAVEL": "travel",
+    "ENTERTAINMENT": "entertainment",
+    "RENT_AND_UTILITIES": "utilities",
+    "HOME_IMPROVEMENT": "homeimprovement",
+    "TRANSPORTATION": "transit"
+  },
+  "routingOverrides": {
+    "alaska": {
+      "card": "atmos",
+      "why": "Pay Alaska and Hawaiian fares with the Atmos card: free checked bags for up to 7 on the reservation and progress toward the $6,000 Companion Fare are worth more than 5x MR."
+    },
+    "united": {
+      "card": "explorer",
+      "why": "Pay United fares with the Explorer: free first checked bag for you and a companion, plus 3x miles."
+    },
+    "tickets": {
+      "card": "csr",
+      "why": "StubHub and viagogo on the Reserve trigger the $150 half-year credit first (activation required). After that, Discover in Q4.",
+      "re": "StubHub|viagogo"
+    },
+    "streaming": {
+      "card": "plat",
+      "re": "Disney|Hulu|ESPN|Peacock|Paramount|YouTube|New York Times|NYTimes|WSJ",
+      "why": "Keep these on the Platinum: they trigger the $25/month digital entertainment credit."
+    }
+  },
+  "cards": [
+    {
+      "key": "csr",
+      "name": "Chase Sapphire Reserve",
+      "issuer": "Chase",
+      "match": {
+        "nameRe": "Sapphire Reserve"
+      },
+      "role": "personal",
+      "annualFee": 795,
+      "currency": {
+        "unit": "UR points",
+        "cpp": 1.5
+      },
+      "earn": {
+        "travelportal": 8,
+        "airline": 4,
+        "alaska": 4,
+        "united": 4,
+        "hotel": 4,
+        "dining": 3,
+        "default": 1
+      },
+      "benefits": [
+        {
+          "id": "csr-travel",
+          "name": "$300 travel credit",
+          "value": 300,
+          "cadence": "anniversary",
+          "enroll": false,
+          "track": {
+            "type": "credit",
+            "creditRe": "travel credit|TRAVEL CREDIT"
+          },
+          "how": "Charge any travel (airfare, hotel, Uber/Lyft rides, parking, tolls) to the Reserve until $300 is reimbursed. Automatic."
+        },
+        {
+          "id": "csr-stubhub",
+          "name": "StubHub / viagogo credit",
+          "value": 150,
+          "cadence": "semiannual",
+          "enroll": true,
+          "ends": "2027-12-31",
+          "track": {
+            "type": "credit",
+            "creditRe": "StubHub|viagogo"
+          },
+          "how": "Activate in the Chase app first, then buy StubHub or viagogo tickets with the Reserve. $150 Jan to Jun and $150 Jul to Dec."
+        },
+        {
+          "id": "csr-dining",
+          "name": "Sapphire Exclusive Tables dining credit",
+          "value": 150,
+          "cadence": "semiannual",
+          "enroll": false,
+          "track": {
+            "type": "credit",
+            "creditRe": "Exclusive Tables|OpenTable|DINING CREDIT"
+          },
+          "how": "Book a restaurant in the Sapphire Reserve Exclusive Tables program on OpenTable and pay with the Reserve. $150 Jan to Jun and $150 Jul to Dec."
+        },
+        {
+          "id": "csr-edit",
+          "name": "The Edit hotel credit",
+          "value": 500,
+          "cadence": "calendar",
+          "enroll": false,
+          "track": {
+            "type": "credit",
+            "creditRe": "The Edit|EDIT CREDIT|CHASE TRAVEL CREDIT"
+          },
+          "how": "Prepay a 2+ night stay at a property in The Edit through Chase Travel. Up to $250 per booking, $500 per calendar year, plus property credit and breakfast.",
+          "optional": true
+        },
+        {
+          "id": "csr-selecthotels",
+          "name": "Select Hotels credit (IHG, Montage, Pendry, Omni, Virgin, Minor, Pan Pacific)",
+          "value": 250,
+          "cadence": "once",
+          "ends": "2026-12-31",
+          "enroll": false,
+          "track": {
+            "type": "credit",
+            "creditRe": "HOTEL CREDIT|Chase Travel"
+          },
+          "how": "Prepay a 2+ night stay at a qualifying brand through Chase Travel. Booking must be made by Dec 31, 2026. Direct bookings do not count."
+        },
+        {
+          "id": "csr-doordash",
+          "name": "DoorDash promos ($15 restaurant + 2 x $10 non-restaurant)",
+          "value": 35,
+          "cadence": "monthly",
+          "enroll": true,
+          "track": {
+            "type": "spend",
+            "spendRe": "DoorDash"
+          },
+          "how": "Activate complimentary DashPass with the Reserve. Promos apply in the DoorDash app at checkout: one $15 restaurant order and two $10 grocery, convenience or retail orders per month."
+        },
+        {
+          "id": "csr-lyft",
+          "name": "Lyft in-app credit",
+          "value": 10,
+          "cadence": "monthly",
+          "enroll": true,
+          "ends": "2027-09-30",
+          "track": {
+            "type": "spend",
+            "spendRe": "Lyft"
+          },
+          "how": "Add the Reserve as payment in the Lyft app. $10 applied automatically on a ride each month.",
+          "optional": true
+        },
+        {
+          "id": "csr-peloton",
+          "name": "Peloton membership credit",
+          "value": 10,
+          "cadence": "monthly",
+          "enroll": true,
+          "ends": "2027-12-31",
+          "track": {
+            "type": "credit",
+            "creditRe": "Peloton"
+          },
+          "how": "Activate, then pay a Peloton membership with the Reserve. Only worth it if you already use Peloton.",
+          "optional": true
+        },
+        {
+          "id": "csr-apple",
+          "name": "Apple TV+ and Apple Music subscriptions",
+          "value": 288,
+          "cadence": "perk",
+          "enroll": true,
+          "track": {
+            "type": "manual"
+          },
+          "how": "Activate both subscriptions through the Chase benefits page. If the family already pays Apple for TV+ or Music, switch those to the Chase-provided ones."
+        },
+        {
+          "id": "csr-ge",
+          "name": "Global Entry / TSA PreCheck / NEXUS fee",
+          "value": 120,
+          "cadence": "multiyear",
+          "years": 4,
+          "enroll": false,
+          "track": {
+            "type": "credit",
+            "creditRe": "Global Entry|TSA|NEXUS|IDEMIA|Telos"
+          },
+          "how": "Pay one application fee with the Reserve every 4 years. It can be for a family member."
+        },
+        {
+          "id": "csr-ihg",
+          "name": "IHG One Rewards Platinum Elite status",
+          "value": 0,
+          "cadence": "status",
+          "enroll": true,
+          "ends": "2027-12-31",
+          "track": {
+            "type": "manual"
+          },
+          "how": "Enroll through Chase benefits. Room upgrades and late checkout at IHG properties."
+        },
+        {
+          "id": "csr-75k",
+          "name": "$75k spend unlock: $500 Southwest + $250 Shops at Chase + IHG Diamond",
+          "value": 750,
+          "cadence": "calendar",
+          "enroll": false,
+          "track": {
+            "type": "threshold",
+            "threshold": 75000,
+            "window": "calendar"
+          },
+          "how": "Only reachable if most household spend moves to the Reserve. Shown for progress only.",
+          "optional": true
+        }
+      ],
+      "perks": [
+        "Priority Pass lounges and Chase Sapphire Lounges (up to 2 guests)",
+        "Primary rental car collision coverage: decline the counter CDW and pay with the Reserve",
+        "Trip cancellation/interruption, trip delay, lost luggage coverage when travel is paid with the Reserve",
+        "No foreign transaction fees",
+        "Points worth more when pooled: move Freedom Unlimited and Ink Unlimited points into the Reserve account"
+      ],
+      "sources": [
+        "https://creditcards.chase.com/rewards-credit-cards/sapphire/reserve",
+        "https://account.chase.com/sapphire/benefits"
+      ]
+    },
+    {
+      "key": "plat",
+      "name": "Amex Platinum (Additional card)",
+      "issuer": "American Express",
+      "match": {
+        "nameRe": "Platinum"
+      },
+      "role": "au",
+      "annualFee": 195,
+      "feeNote": "$195/yr is the additional Platinum card fee. The basic cardmember pays the $895 account fee, and most credits post to the basic account.",
+      "currency": {
+        "unit": "MR points (to basic cardmember)",
+        "cpp": 1.5
+      },
+      "earn": {
+        "airline": 5,
+        "alaska": 5,
+        "united": 5,
+        "amextravelhotel": 5,
+        "default": 1
+      },
+      "benefits": [
+        {
+          "id": "plat-airline",
+          "name": "Airline incidental fee credit",
+          "value": 200,
+          "cadence": "calendar",
+          "enroll": true,
+          "account": "basic",
+          "track": {
+            "type": "spend",
+            "spendRe": "Alaska Air|United Air|Delta|Southwest|JetBlue|American Air|Hawaiian",
+            "note": "fees only (bags, seats), not airfare"
+          },
+          "how": "The basic cardmember selects one airline at americanexpress.com/airlinechoice. Bag fees, seat fees and similar charges on any card on the account are reimbursed, airfare is not. Alaska or United fits your flying."
+        },
+        {
+          "id": "plat-hotel",
+          "name": "Fine Hotels + Resorts / Hotel Collection credit",
+          "value": 300,
+          "cadence": "semiannual",
+          "enroll": false,
+          "account": "basic",
+          "track": {
+            "type": "credit",
+            "creditRe": "AMEX FINE HOTELS|AMEX HOTEL COLLECTN|HotelCredit"
+          },
+          "how": "Prepay an FHR or Hotel Collection stay (2-night minimum, FHR too from Jan 1, 2027) on AmexTravel.com. $300 Jan to Jun and $300 Jul to Dec, one pool across all cards on the account. Additional cardmembers can book."
+        },
+        {
+          "id": "plat-resy",
+          "name": "Resy dining credit",
+          "value": 100,
+          "cadence": "quarterly",
+          "enroll": true,
+          "account": "basic",
+          "track": {
+            "type": "manual"
+          },
+          "how": "Enroll, then dine at any U.S. Resy restaurant (no reservation needed) and pay with a Platinum card on the account. $100 per quarter."
+        },
+        {
+          "id": "plat-digital",
+          "name": "Digital entertainment credit",
+          "value": 25,
+          "cadence": "monthly",
+          "enroll": true,
+          "account": "basic",
+          "track": {
+            "type": "spend",
+            "spendRe": "Disney|Hulu|ESPN|Peacock|Paramount|YouTube|New York Times|NYTimes|WSJ|Wall Street Journal"
+          },
+          "how": "Enroll, then pay Disney+, Hulu, ESPN, Peacock, Paramount+, YouTube Premium/TV, NYT or WSJ directly with a Platinum card. Your YouTube and Disney charges already qualify."
+        },
+        {
+          "id": "plat-walmartplus",
+          "name": "Walmart+ membership credit",
+          "value": 12.95,
+          "cadence": "monthly",
+          "enroll": false,
+          "account": "basic",
+          "track": {
+            "type": "spend",
+            "spendRe": "Walmart\\+|WMT PLUS|Walmart Plus"
+          },
+          "how": "Pay a monthly (not annual) Walmart+ membership with a Platinum card. Covers the full $12.95 plus tax. Worth it even without store trips: free walmart.com delivery and a Paramount+ or Peacock plan."
+        },
+        {
+          "id": "plat-clear",
+          "name": "CLEAR+ credit",
+          "value": 219,
+          "cadence": "calendar",
+          "enroll": false,
+          "account": "basic",
+          "track": {
+            "type": "spend",
+            "spendRe": "CLEAR"
+          },
+          "how": "Pay CLEAR+ with any card on the account. Your $344 CLEAR charge qualifies up to the cap."
+        },
+        {
+          "id": "plat-lulu",
+          "name": "lululemon credit",
+          "value": 75,
+          "cadence": "quarterly",
+          "enroll": true,
+          "account": "basic",
+          "track": {
+            "type": "spend",
+            "spendRe": "lululemon"
+          },
+          "how": "Enroll, then buy at U.S. lululemon stores or lululemon.com (not outlets). $75 per quarter.",
+          "optional": true
+        },
+        {
+          "id": "plat-uber",
+          "name": "Uber Cash ($15/mo, $35 in December)",
+          "value": 15,
+          "cadence": "monthly",
+          "enroll": false,
+          "account": "basic",
+          "auEligible": false,
+          "track": {
+            "type": "manual"
+          },
+          "how": "Basic cardmember only: lands in the basic cardmember's Uber account. Use it for household Uber or Uber Eats orders from that account."
+        },
+        {
+          "id": "plat-uberone",
+          "name": "Uber One membership credit",
+          "value": 120,
+          "cadence": "calendar",
+          "enroll": true,
+          "account": "basic",
+          "auEligible": false,
+          "track": {
+            "type": "manual"
+          },
+          "how": "Basic cardmember pays an auto-renewing Uber One membership with the Platinum."
+        },
+        {
+          "id": "plat-equinox",
+          "name": "Equinox credit",
+          "value": 300,
+          "cadence": "calendar",
+          "enroll": true,
+          "account": "basic",
+          "track": {
+            "type": "spend",
+            "spendRe": "Equinox"
+          },
+          "how": "Only if you'd use Equinox+ or a club. Low priority.",
+          "optional": true
+        },
+        {
+          "id": "plat-oura",
+          "name": "Oura Ring credit",
+          "value": 200,
+          "cadence": "calendar",
+          "enroll": true,
+          "account": "basic",
+          "track": {
+            "type": "spend",
+            "spendRe": "Oura"
+          },
+          "how": "Ring purchase only, not the subscription.",
+          "optional": true
+        },
+        {
+          "id": "plat-airbnbexp",
+          "name": "Airbnb Experiences credit",
+          "value": 250,
+          "cadence": "calendar",
+          "enroll": false,
+          "account": "basic",
+          "track": {
+            "type": "manual"
+          },
+          "how": "Unlocked by a prepaid Airbnb Luxe stay (2+ nights) booked on AmexTravel.com.",
+          "optional": true
+        },
+        {
+          "id": "plat-ge",
+          "name": "Global Entry / TSA PreCheck fee (your additional card)",
+          "value": 120,
+          "cadence": "multiyear",
+          "years": 4,
+          "enroll": false,
+          "track": {
+            "type": "credit",
+            "creditRe": "Global Entry|TSA|IDEMIA|Telos"
+          },
+          "how": "Each additional Platinum card gets its own reimbursement. Charge the fee on your 7016 card."
+        },
+        {
+          "id": "plat-status",
+          "name": "Hilton Gold, Marriott Gold, Avis/Hertz/National status",
+          "value": 0,
+          "cadence": "status",
+          "enroll": true,
+          "track": {
+            "type": "manual"
+          },
+          "how": "Enroll from your own Amex login under Benefits. You stay at Marriott properties and rent from National and Enterprise."
+        }
+      ],
+      "perks": [
+        "Centurion Lounge at SEA, Priority Pass (enroll separately as an additional cardmember), Escape and Plaza Premium lounges",
+        "Delta Sky Club when flying Delta",
+        "5x MR on flights booked directly with airlines (to the basic cardmember)",
+        "Fine Hotels + Resorts perks: breakfast, $100 property credit, late checkout"
+      ],
+      "sources": [
+        "https://www.americanexpress.com/us/credit-cards/card/platinum/",
+        "https://www.americanexpress.com/en-us/account/get-started/additional-card-member/platinum"
+      ]
+    },
+    {
+      "key": "atmos",
+      "name": "Atmos Rewards Ascent Visa",
+      "issuer": "Bank of America",
+      "match": {
+        "nameRe": "Atmos"
+      },
+      "role": "personal",
+      "annualFee": 95,
+      "currency": {
+        "unit": "Atmos points",
+        "cpp": 1.3
+      },
+      "earn": {
+        "alaska": 3,
+        "gas": 2,
+        "streaming": 2,
+        "transit": 2,
+        "default": 1
+      },
+      "benefits": [
+        {
+          "id": "atmos-companion",
+          "name": "$99 Companion Fare (needs $6,000 anniversary-year spend)",
+          "value": 300,
+          "cadence": "anniversary",
+          "enroll": false,
+          "track": {
+            "type": "threshold",
+            "threshold": 6000,
+            "window": "anniversary"
+          },
+          "how": "Spend $6,000 on this card between annual fees to get a companion ticket for $99 plus taxes on Alaska or Hawaiian. Moving Alaska airfare and some everyday spend here hits it."
+        },
+        {
+          "id": "atmos-bag",
+          "name": "Free first checked bag (you + up to 6 on the reservation)",
+          "value": 0,
+          "cadence": "perk",
+          "enroll": false,
+          "track": {
+            "type": "manual"
+          },
+          "how": "Only applies when the Alaska/Hawaiian ticket is paid with this card. A family of 5 saves up to $350 per round trip."
+        },
+        {
+          "id": "atmos-inflight",
+          "name": "20% back on inflight purchases",
+          "value": 0,
+          "cadence": "perk",
+          "enroll": false,
+          "track": {
+            "type": "credit",
+            "creditRe": "IN FLIGHT PURCHASE REBATE"
+          },
+          "how": "Pay for food and Wi-Fi on Alaska flights with this card."
+        }
+      ],
+      "perks": [
+        "Preferred boarding on Alaska",
+        "$100 off Alaska Lounge+ membership"
+      ],
+      "sources": [
+        "https://www.bankofamerica.com/credit-cards/products/alaska-airlines-credit-card/"
+      ]
+    },
+    {
+      "key": "explorer",
+      "name": "United Explorer",
+      "issuer": "Chase",
+      "match": {
+        "nameRe": "United.*Explorer|Explorer"
+      },
+      "role": "personal",
+      "annualFee": 150,
+      "currency": {
+        "unit": "United miles",
+        "cpp": 1.2
+      },
+      "earn": {
+        "united": 3,
+        "dining": 2,
+        "hotel": 2,
+        "default": 1
+      },
+      "benefits": [
+        {
+          "id": "ux-bag",
+          "name": "Free first checked bag (you + 1 companion)",
+          "value": 0,
+          "cadence": "perk",
+          "enroll": false,
+          "track": {
+            "type": "manual"
+          },
+          "how": "Pay the United ticket with the Explorer. Your $3,800 of United airfare this year went on the Platinum, which gives no free bags."
+        },
+        {
+          "id": "ux-club",
+          "name": "2 United Club passes",
+          "value": 100,
+          "cadence": "anniversary",
+          "enroll": false,
+          "track": {
+            "type": "manual"
+          },
+          "how": "Deposited to MileagePlus each anniversary."
+        },
+        {
+          "id": "ux-rideshare",
+          "name": "Rideshare credit",
+          "value": 5,
+          "cadence": "monthly",
+          "enroll": true,
+          "track": {
+            "type": "credit",
+            "creditRe": "Rideshare|UBER CREDIT|LYFT CREDIT"
+          },
+          "how": "Enroll, then put one Uber or Lyft ride a month on the Explorer. Your own Uber rides don't get Platinum Uber Cash, so this is free money."
+        },
+        {
+          "id": "ux-instacart",
+          "name": "Instacart credit",
+          "value": 10,
+          "cadence": "monthly",
+          "enroll": false,
+          "ends": "2027-12-31",
+          "track": {
+            "type": "credit",
+            "creditRe": "Instacart"
+          },
+          "how": "Order through Instacart with the Explorer. Skip it if you don't use Instacart.",
+          "optional": true
+        },
+        {
+          "id": "ux-hotels",
+          "name": "United Hotels credit (2 x $50)",
+          "value": 100,
+          "cadence": "anniversary",
+          "enroll": false,
+          "track": {
+            "type": "credit",
+            "creditRe": "United Hotels|UNITED HOTEL"
+          },
+          "how": "Prepay a stay through United Hotels with the Explorer, $50 back on each of the first two.",
+          "optional": true
+        },
+        {
+          "id": "ux-10k",
+          "name": "$100 United travel credit at $10,000 calendar-year spend",
+          "value": 100,
+          "cadence": "calendar",
+          "enroll": false,
+          "track": {
+            "type": "threshold",
+            "threshold": 10000,
+            "window": "calendar"
+          },
+          "how": "Only if you route a lot of spend here.",
+          "optional": true
+        },
+        {
+          "id": "ux-ge",
+          "name": "Global Entry / TSA PreCheck / NEXUS fee",
+          "value": 120,
+          "cadence": "multiyear",
+          "years": 4,
+          "enroll": false,
+          "track": {
+            "type": "credit",
+            "creditRe": "Global Entry|TSA|NEXUS|IDEMIA|Telos"
+          },
+          "how": "Use for a family member's application."
+        }
+      ],
+      "perks": [
+        "25% back on United inflight purchases",
+        "Primary rental car coverage",
+        "Expanded award availability"
+      ],
+      "sources": [
+        "https://creditcards.chase.com/travel-credit-cards/united/united-explorer"
+      ]
+    },
+    {
+      "key": "cfu",
+      "name": "Chase Freedom Unlimited",
+      "issuer": "Chase",
+      "match": {
+        "nameRe": "Freedom Unlimited"
+      },
+      "role": "personal",
+      "annualFee": 0,
+      "currency": {
+        "unit": "UR points (pool to Reserve)",
+        "cpp": 1.5
+      },
+      "earn": {
+        "travelportal": 5,
+        "dining": 3,
+        "drugstore": 3,
+        "default": 1.5
+      },
+      "benefits": [
+        {
+          "id": "cfu-pool",
+          "name": "Combine points into the Sapphire Reserve",
+          "value": 0,
+          "cadence": "perk",
+          "enroll": false,
+          "track": {
+            "type": "manual"
+          },
+          "how": "Move points from Freedom Unlimited to the Reserve (free, instant). That turns 1.5x into 2.25 cents per dollar, the best everyday rate in your wallet. Its $500 limit is the constraint: ask Chase to move some of the Reserve's $28,800 line onto it."
+        }
+      ],
+      "perks": [
+        "Purchase protection, extended warranty"
+      ],
+      "sources": [
+        "https://creditcards.chase.com/cash-back-credit-cards/freedom/unlimited"
+      ]
+    },
+    {
+      "key": "ink",
+      "name": "Chase Ink Business Unlimited",
+      "issuer": "Chase",
+      "match": {
+        "nameRe": "Ink Unlimited|Ink Business Unlimited"
+      },
+      "role": "business",
+      "annualFee": 0,
+      "currency": {
+        "unit": "UR points (pool to Reserve)",
+        "cpp": 1.5
+      },
+      "earn": {
+        "default": 1.5
+      },
+      "benefits": [
+        {
+          "id": "ink-pool",
+          "name": "Combine points into the Sapphire Reserve",
+          "value": 0,
+          "cadence": "perk",
+          "enroll": false,
+          "track": {
+            "type": "manual"
+          },
+          "how": "Business points can move to the Reserve, which makes 1.5x worth 2.25 cents per dollar for business spend."
+        }
+      ],
+      "perks": [
+        "Primary rental car coverage for business rentals",
+        "Purchase protection, extended warranty"
+      ],
+      "sources": [
+        "https://creditcards.chase.com/business-credit-cards/ink/unlimited"
+      ]
+    },
+    {
+      "key": "amazon",
+      "name": "Amazon Visa",
+      "issuer": "Chase",
+      "match": {
+        "nameRe": "Amazon"
+      },
+      "role": "personal",
+      "annualFee": 0,
+      "currency": {
+        "unit": "cash",
+        "cpp": 1
+      },
+      "earn": {
+        "amazon": 3,
+        "dining": 2,
+        "gas": 2,
+        "transit": 2,
+        "default": 1
+      },
+      "benefits": [
+        {
+          "id": "amz-route",
+          "name": "Route personal Amazon orders here",
+          "value": 0,
+          "cadence": "perk",
+          "enroll": false,
+          "track": {
+            "type": "manual"
+          },
+          "how": "3% at Amazon and Whole Foods (5% if this is the Prime Visa and you're a Prime member). Personal Amazon orders went on the Discover and the U.S. Bank cards this year."
+        }
+      ],
+      "perks": [],
+      "sources": [
+        "https://www.amazon.com/credit-cards"
+      ]
+    },
+    {
+      "key": "costco",
+      "name": "Costco Anywhere Visa (Citi)",
+      "issuer": "Citi",
+      "match": {
+        "nameRe": "Costco"
+      },
+      "role": "personal",
+      "annualFee": 0,
+      "currency": {
+        "unit": "cash (annual certificate)",
+        "cpp": 1
+      },
+      "earn": {
+        "costcogas": 5,
+        "gas": 4,
+        "dining": 3,
+        "travel": 3,
+        "airline": 3,
+        "alaska": 3,
+        "united": 3,
+        "hotel": 3,
+        "carrental": 3,
+        "costco": 2,
+        "default": 1
+      },
+      "benefits": [
+        {
+          "id": "costco-cert",
+          "name": "Annual reward certificate (redeem by Dec 31)",
+          "value": 0,
+          "cadence": "calendar",
+          "enroll": false,
+          "deadlineMonthDay": "12-31",
+          "track": {
+            "type": "manual"
+          },
+          "how": "Certificate comes with the February statement and must be redeemed in person at a U.S. Costco warehouse by Dec 31 of that year, or it's forfeited. Check the Citi app under Rewards."
+        }
+      ],
+      "perks": [
+        "No foreign transaction fees",
+        "Costco Travel at 3%"
+      ],
+      "sources": [
+        "https://www.citi.com/credit-cards/citi-costco-anywhere-visa-credit-card"
+      ]
+    },
+    {
+      "key": "discover",
+      "name": "Discover it",
+      "issuer": "Discover (Capital One)",
+      "match": {
+        "nameRe": "Discover"
+      },
+      "role": "personal",
+      "annualFee": 0,
+      "currency": {
+        "unit": "cash",
+        "cpp": 1
+      },
+      "earn": {
+        "default": 1
+      },
+      "rotating": [
+        {
+          "from": "2026-10-01",
+          "to": "2026-12-31",
+          "cats": [
+            "dining",
+            "entertainment",
+            "tickets",
+            "utilities"
+          ],
+          "rate": 5,
+          "cap": 1500,
+          "label": "Q4 2026: restaurants, entertainment, utilities"
+        },
+        {
+          "from": "2027-01-01",
+          "to": "2027-03-31",
+          "cats": [
+            "grocery",
+            "homeimprovement",
+            "department"
+          ],
+          "rate": 5,
+          "cap": 1500,
+          "label": "Q1 2027: grocery stores (not Walmart/Target), home improvement, department stores"
+        }
+      ],
+      "benefits": [
+        {
+          "id": "disc-activate",
+          "name": "Activate 5% quarterly categories",
+          "value": 75,
+          "cadence": "quarterly",
+          "enroll": true,
+          "track": {
+            "type": "manual"
+          },
+          "how": "Activate every quarter in the Discover app, up to $1,500 in category spend for $75. Q1 2027 is open now: grocery stores, home improvement and department stores. QFC and Home Depot fit."
+        }
+      ],
+      "perks": [
+        "No foreign transaction fees"
+      ],
+      "sources": [
+        "https://www.discover.com/credit-cards/cashback-bonus/"
+      ]
+    },
+    {
+      "key": "bbc",
+      "name": "Amex Blue Business Cash",
+      "issuer": "American Express",
+      "match": {
+        "nameRe": "Blue Business Cash"
+      },
+      "role": "business",
+      "annualFee": 0,
+      "currency": {
+        "unit": "cash",
+        "cpp": 1
+      },
+      "earn": {
+        "default": 2
+      },
+      "benefits": [
+        {
+          "id": "bbc-offers",
+          "name": "Amex Offers",
+          "value": 0,
+          "cadence": "perk",
+          "enroll": false,
+          "track": {
+            "type": "manual"
+          },
+          "how": "Add Amex Offers in the app before big business purchases. 2% on the first $50,000 per year, then 1%."
+        }
+      ],
+      "perks": [],
+      "sources": [
+        "https://www.americanexpress.com/us/credit-cards/business/business-credit-cards/blue-business-cash-amex/"
+      ]
+    },
+    {
+      "key": "usb0939",
+      "name": "U.S. Bank Business Credit Card",
+      "issuer": "U.S. Bank",
+      "match": {
+        "nameRe": "^U\\.S\\. Bank Business Credit Card|Business Credit Card - "
+      },
+      "role": "corporate",
+      "annualFee": 0,
+      "currency": {
+        "unit": "unknown",
+        "cpp": 1
+      },
+      "earn": {
+        "default": 0
+      },
+      "benefits": [],
+      "perks": [
+        "Product not identified: tell Claude which U.S. Bank card this is to add its benefits."
+      ],
+      "sources": []
+    },
+    {
+      "key": "usb0945",
+      "name": "U.S. Bank Central Bill Account",
+      "issuer": "U.S. Bank",
+      "match": {
+        "nameRe": "Central Bill"
+      },
+      "role": "corporate",
+      "annualFee": 0,
+      "currency": {
+        "unit": "unknown",
+        "cpp": 1
+      },
+      "earn": {
+        "default": 0
+      },
+      "benefits": [],
+      "perks": [
+        "Central bill (company-billed) account. Excluded from best-card guidance."
+      ],
+      "sources": []
+    }
+  ]
+}
