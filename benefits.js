@@ -12,7 +12,6 @@
   const CARDS_API = 'https://n8n.accel-ar-ate.io/webhook/cards-api';
   const BENEFITS_API = 'https://n8n.accel-ar-ate.io/webhook/benefits-api';
   const CATALOG_URL = '/benefits-catalog.json';
-  const AUTH_KEY = 'cardsDashboardAuth';
   const STATE_KEY = 'benefitsState.v1';
   const HISTORY_DAYS = 400;
   const SOON_DAYS = 31;
@@ -33,8 +32,8 @@
   const fmtDate = d => d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: d.getFullYear() !== new Date().getFullYear() ? 'numeric' : undefined });
 
   async function api(url, opts = {}) {
-    const token = sessionStorage.getItem(AUTH_KEY);
-    const res = await fetch(url, { ...opts, headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: 'Basic ' + token } : {}) } });
+    const auth = window.dashboardAuth ? await window.dashboardAuth.authHeader() : {};
+    const res = await fetch(url, { ...opts, headers: { 'Content-Type': 'application/json', ...auth } });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const ct = res.headers.get('content-type') || '';
     return ct.includes('json') ? res.json() : res.text();
@@ -423,7 +422,7 @@
   let loading = null;
   async function show(force) {
     const sec = document.getElementById('v-benefits');
-    if (!sessionStorage.getItem(AUTH_KEY)) { sec.innerHTML = '<div class="bn-loading">Sign in to see benefits.</div>'; return; }
+    if (!window.dashboardAuth) { sec.innerHTML = '<div class="bn-loading">Sign in to see benefits.</div>'; return; }
     if (model && !force) { render(model); return; }
     if (!model) sec.innerHTML = '<div class="bn-loading">Loading benefits and 12 months of transactions…</div>';
     try { loading = loading || loadAll(); await loading; render(model); }
