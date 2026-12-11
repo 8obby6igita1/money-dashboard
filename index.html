@@ -125,6 +125,7 @@
     background: var(--track); color: var(--muted); }
   .badge.soon { background: color-mix(in srgb, var(--warn) 18%, transparent); color: var(--warn); }
   .badge.late { background: color-mix(in srgb, var(--bad) 18%, transparent); color: var(--bad); }
+  .badge.ok { background: color-mix(in srgb, var(--good) 16%, transparent); color: var(--good); }
   .alert { margin-top: 10px; font-size: 13px; color: var(--bad); display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px 8px; overflow-wrap: anywhere; }
   .alert button { padding: 3px 10px; font-size: 13px; }
   .empty { text-align: center; padding: 60px 16px; background: var(--panel); border: 1px dashed var(--line); border-radius: 14px; }
@@ -578,10 +579,27 @@ function daysUntil(s) {
   const today = new Date(); today.setHours(0, 0, 0, 0);
   return Math.round((toDate(s) - today) / 86400000);
 }
+// Plaid keeps reporting the last statement's due date until the next statement closes, so a due
+// date in the past doesn't by itself mean a missed payment. A card is overdue only when the due date
+// has passed (or the issuer flags it) and the minimum hasn't been covered since the statement closed.
+function minCovered(c) {
+  if ((c.minimum_payment || 0) <= 0) return true;        // issuer reports nothing left to pay
+  if (c.current_balance != null && c.current_balance <= 0) return true;
+  return !!(c.last_payment_date && c.last_statement_date && c.last_payment_date > c.last_statement_date
+    && (c.last_payment_amount || 0) >= c.minimum_payment);
+}
+function isOverdue(c) {
+  const d = daysUntil(c.next_due_date);
+  if (!c.is_overdue && (d == null || d >= 0)) return false;
+  return !minCovered(c);
+}
+// Due date has passed but the payment was made: nothing to act on until the next statement.
+const isPastDuePaid = c => { const d = daysUntil(c.next_due_date); return d != null && d < 0 && !isOverdue(c); };
 function dueBadge(c) {
   const d = daysUntil(c.next_due_date);
   if (d == null) return '<span class="badge">No due date</span>';
-  if (c.is_overdue || d < 0) return '<span class="badge late">Overdue</span>';
+  if (isOverdue(c)) return '<span class="badge late">Overdue</span>';
+  if (d < 0) return `<span class="badge ok">${c.current_balance != null && c.current_balance <= 0 ? 'Paid' : 'Payment made'}</span>`;
   const label = d === 0 ? 'Due today' : d === 1 ? 'Due tomorrow' : `Due in ${d} days`;
   return `<span class="badge ${d <= 7 ? 'soon' : ''}">${label}</span>`;
 }
@@ -957,7 +975,7 @@ function cardGroupHead(issuer, cs) {
   const pct = lim ? balLimited / lim * 100 : 0;
   const upcoming = cs.filter(c => c.next_due_date && daysUntil(c.next_due_date) >= 0).sort((a, b) => a.next_due_date.localeCompare(b.next_due_date));
   const next = upcoming[0];
-  const overdue = cs.some(c => c.is_overdue || (c.next_due_date && daysUntil(c.next_due_date) < 0));
+  const overdue = cs.some(isOverdue);
   const shown = cs.slice(0, 4);
   return `
     <div class="stack" style="--n:${shown.length}" aria-hidden="true">${shown.map((c, i) => `<div class="stack-item" style="--i:${i}">${cardArt(c)}</div>`).join('')}
@@ -1038,7 +1056,7 @@ async function loadDetail(id) {
     <div class="stat"><div class="label">Current balance</div><div class="value num">${money(c.current_balance)}</div>
       <div class="sub num">${pct} of ${money(c.credit_limit)}${limitNote(c)}</div></div>
     <div class="stat"><div class="label">Next payment</div><div class="value">${fmtDate(c.next_due_date)}</div>
-      <div class="sub">${dueBadge(c)}</div></div>
+      <div class="sub">${dueBadge(c)}${stmtRemainingNote(c)}</div></div>
     <div class="stat"><div class="label">Statement balance</div><div class="value num">${money(c.last_statement_balance)}</div>
       <div class="sub num">Min ${money(c.minimum_payment)} · Closed ${fmtDate(c.last_statement_date)}</div></div>
     <div class="stat"><div class="label">Last payment</div><div class="value num">${money(c.last_payment_amount)}</div>
@@ -1046,6 +1064,18 @@ async function loadDetail(id) {
   renderTx();
 }
 
+// How much of the last statement balance is still unpaid, from payments posted after it closed.
+// Uses the loaded transactions, so it needs the selected range to reach back to the statement date.
+function stmtRemainingNote(c) {
+  const stmt = c.last_statement_balance || 0, closed = c.last_statement_date;
+  if (stmt <= 0 || !closed || !detail?.transactions) return '';
+  const days = Number($('#range').value) || 0;
+  if (daysUntil(closed) < -days) return '';
+  const paid = detail.transactions.filter(t => t.amount < 0 && !t.pending && t.date > closed).reduce((s, t) => s - t.amount, 0);
+  const left = Math.round((stmt - paid) * 100) / 100;
+  return left <= 0 ? ' <span class="num muted">· Statement paid in full</span>'
+    : ` <span class="num muted">· ${money(left)} of statement left</span>`;
+}
 function renderTx() {
   const term = $('#search').value.trim().toLowerCase();
   const rows = detail.transactions.filter(t => !term ||
@@ -1238,7 +1268,7 @@ function renderOverview() {
 // Card payments due in the next 30 days (and anything overdue), with how far checking and savings cover them.
 function renderUpcoming(cash) {
   // Only cards with something to pay: a $0 statement (or a credit balance) has nothing due.
-  const due = cards.filter(c => c.next_due_date && (c.is_overdue || daysUntil(c.next_due_date) <= 30)
+  const due = cards.filter(c => c.next_due_date && (isOverdue(c) || (!isPastDuePaid(c) && daysUntil(c.next_due_date) <= 30))
       && ((c.last_statement_balance || 0) > 0 || (c.minimum_payment || 0) > 0))
     .sort((a, b) => a.next_due_date.localeCompare(b.next_due_date));
   if (!due.length) { $('#ov-upcoming').innerHTML = `<div class="panel-title"><span>Upcoming card payments</span></div>
