@@ -1,5 +1,5 @@
 /* Card Benefits tab for money.dionshields.com
- * Self-mounting: adds a "Benefits" tab to nav.tabs and a section.view#v-benefits.
+ * The tab and section#v-benefits live in index.html; the page's router calls BenefitsTab.show().
  * Data: the existing cards-api (cards + transactions) and /benefits-catalog.json.
  * State (enrollment, manual check-offs): benefits-api on n8n, with localStorage fallback.
  * Include once in index.html:  <script src="/benefits.js" defer></script>
@@ -18,7 +18,7 @@
 
   // ---------- utils ----------
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const money = (n, d = 0) => (n < 0 ? '-' : '') + '$' + Math.abs(n).toLocaleString(undefined, { minimumFractionDigits: d, maximumFractionDigits: d });
+  const money = (n, d = 0) => (n < 0 ? '−' : '') + '$' + Math.abs(n).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
   const pad = n => String(n).padStart(2, '0');
   const ymd = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
   const today = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d; };
@@ -263,14 +263,14 @@
     const missed = m.catRows.reduce((s, r) => s + Math.max(0, r.missed), 0);
     const carryTotal = m.carry.reduce((s, x) => s + x.amt, 0);
     root.innerHTML = `
-      <div class="view-head"><h2>Benefits</h2>
-        <span class="bn-sub">${serverState ? 'Synced' : 'Saved in this browser'} · terms checked ${esc(m.catalog.termsCheckedAt)}</span>
-        <button type="button" id="bn-refresh">Refresh</button></div>
-      <div class="bn-kpis">
-        ${kpi(attn.length, 'need attention', attn.length ? 'warn' : 'good')}
-        ${kpi(money(m.openValue), 'unused credits this period', '')}
-        ${kpi(money(missed), 'rewards missed by card choice (12 mo)', missed > 100 ? 'bad' : '')}
-        ${carryTotal > 0 ? kpi(money(carryTotal), 'interest and late fees (12 mo)', 'bad') : ''}
+      <div class="view-head"><h2 tabindex="-1">Benefits</h2>
+        <span class="bn-sub" title="${serverState ? 'Check-offs are saved to your account' : 'Check-offs are saved only in this browser'}">${serverState ? 'Saved to your account' : 'Saved in this browser only'} · terms checked ${esc(m.catalog.termsCheckedAt)}</span>
+        <button type="button" id="bn-refresh" class="ghost">Recalculate</button></div>
+      <div class="stats">
+        ${kpi(attn.length, 'Need attention', soonestText(attn), attn.length ? 'warn' : 'good', false)}
+        ${kpi(money(m.openValue), 'Unused credits', 'Still available this period', '')}
+        ${kpi(money(missed), 'Missed rewards', 'From card choice, last 12 months', missed > 100 ? 'bad' : '')}
+        ${carryTotal > 0 ? kpi(money(carryTotal), 'Interest &amp; fees', 'Last 12 months', 'bad') : kpi(m.scorecard.filter(x => x.net >= 0).length + ' of ' + m.scorecard.length, 'Fees paying off', 'Annual-fee cards net positive', '', false)}
       </div>
       <div class="panel"><div class="panel-title"><span>Needs attention</span><span class="bn-sub">Deadlines in the next ${SOON_DAYS} days and benefits that need enrollment</span></div>
         ${attn.length ? attn.map(rowHtml).join('') : '<div class="bn-empty">Nothing urgent. Every credit with a deadline this month is used.</div>'}
@@ -292,11 +292,17 @@
       ${m.cards.map(cardHtml).join('')}
       ${m.unmatched.length ? `<div class="bn-sub" style="margin-top:12px">Not in the catalog yet: ${m.unmatched.map(a => esc(`${a.official_name || a.name} ${a.mask}`)).join(', ')}</div>` : ''}
     `;
-    root.querySelector('#bn-refresh').onclick = () => show(true);
+    root.querySelector('#bn-refresh').onclick = e => { e.currentTarget.disabled = true; e.currentTarget.textContent = 'Recalculating…'; show(true); };
     root.querySelectorAll('[data-act]').forEach(btn => btn.onclick = onAct);
     loadChanges();
   }
-  const kpi = (v, l, k) => `<div class="bn-kpi ${k}"><div class="bn-kv">${v}</div><div class="bn-kl">${esc(l)}</div></div>`;
+  // same tile as the rest of the dashboard (.stat); money values get .num so privacy mode blurs them
+  const soonestText = attn => {
+    if (!attn.length) return 'All clear';
+    const d = Math.min(...attn.map(e => e.daysLeft ?? Infinity));
+    return d === Infinity ? 'Enrollment needed' : d <= 0 ? 'One ends today' : `Soonest deadline in ${d} day${d === 1 ? '' : 's'}`;
+  };
+  const kpi = (v, label, sub, k, isMoney = true) => `<div class="stat bn-kpi ${k}"><div class="label">${label}</div><div class="value${isMoney ? ' num' : ''}">${v}</div><div class="sub">${sub}</div></div>`;
 
   function rowHtml(e) {
     const needEnroll = e.b.enroll && !e.enrolled;
@@ -357,7 +363,9 @@
     if (a === 'relevant') { state.relevant = state.relevant || {}; state.relevant[b.dataset.id] = true; }
     saveState();
     model = compute(model.catalog, model.cards, model.unmatched);
+    const y = scrollY;
     render(model);
+    scrollTo(0, y);
   }
 
   // ---------- mount & routing ----------
@@ -367,7 +375,10 @@
   #v-benefits .bn-kpi{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
   #v-benefits .bn-kv{font-size:22px;font-weight:650}
   #v-benefits .bn-kl{color:var(--muted);font-size:12.5px}
-  #v-benefits .bn-kpi.warn .bn-kv{color:var(--warn)} #v-benefits .bn-kpi.bad .bn-kv{color:var(--bad)} #v-benefits .bn-kpi.good .bn-kv{color:var(--good)}
+  #v-benefits .bn-kpi.warn .value{color:var(--warn)} #v-benefits .bn-kpi.bad .value{color:var(--bad)} #v-benefits .bn-kpi.good .value{color:var(--good)}
+  #v-benefits .bn-row>summary:focus-visible,#v-benefits .bn-cardp>summary:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+  #v-benefits .bn-row>summary:hover{background:color-mix(in srgb,var(--accent) 4%,transparent)}
+  @media (max-width:640px){#v-benefits .bn-dl,#v-benefits .bn-val{min-width:0}#v-benefits .bn-table th,#v-benefits .bn-table td{padding:8px 10px}}
   #v-benefits .bn-row{border-top:1px solid var(--line)} #v-benefits .panel-title + .bn-row{border-top:0}
   #v-benefits .bn-row>summary{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:10px 14px;cursor:pointer;list-style:none;flex-wrap:wrap}
   #v-benefits .bn-row>summary::-webkit-details-marker{display:none}
@@ -400,59 +411,25 @@
   #v-benefits .bn-cardp + .bn-cardp{margin-top:10px}
   #v-benefits .bn-loading{padding:24px;color:var(--muted)}`;
 
-  const ICON = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12v9H4v-9"></path><path d="M2 7h20v5H2z"></path><path d="M12 21V7"></path><path d="M12 7H7.5a2.5 2.5 0 010-5C11 2 12 7 12 7zM12 7h4.5a2.5 2.5 0 000-5C13 2 12 7 12 7z"></path></svg>';
 
   function mount() {
-    const nav = document.querySelector('nav.tabs');
-    if (!nav || document.getElementById('v-benefits')) return !!nav;
-    const style = document.createElement('style'); style.textContent = CSS; document.head.appendChild(style);
-    const a = document.createElement('a');
-    a.href = '#benefits'; a.dataset.tab = 'benefits'; a.innerHTML = ICON + '<span>Benefits</span>';
-    const rec = nav.querySelector('[data-tab="recurring"]');
-    rec ? rec.after(a) : nav.appendChild(a);
-    const sec = document.createElement('section');
-    sec.className = 'view'; sec.id = 'v-benefits';
-    const last = [...document.querySelectorAll('section.view')].pop();
-    last ? last.after(sec) : nav.after(sec);
-    window.addEventListener('hashchange', route);
-    route();
-    return true;
+    if (document.getElementById('bn-style')) return;
+    const style = document.createElement('style'); style.id = 'bn-style'; style.textContent = CSS; document.head.appendChild(style);
   }
 
   let loading = null;
   async function show(force) {
     const sec = document.getElementById('v-benefits');
     if (!window.dashboardAuth) { sec.innerHTML = '<div class="bn-loading">Sign in to see benefits.</div>'; return; }
-    if (model && !force) { render(model); return; }
-    if (!model) sec.innerHTML = '<div class="bn-loading">Loading benefits and 12 months of transactions…</div>';
+    if (model && !force) { if (!sec.innerHTML.trim() || sec.dataset.stale) { delete sec.dataset.stale; render(model); } return; }
+    if (!model) sec.innerHTML = `<div class="view-head"><h2 tabindex="-1">Benefits</h2></div><div class="stats">${'<div class="stat"><div class="skel skel-line" style="width:40%"></div><div class="skel skel-big"></div><div class="skel skel-line" style="width:55%"></div></div>'.repeat(4)}</div><div class="bn-loading">Loading benefits and 12 months of transactions…</div>`;
     try { loading = loading || loadAll(); await loading; render(model); }
-    catch (e) { sec.innerHTML = `<div class="bn-loading">Couldn't load benefits: ${esc(e.message)}</div>`; }
+    catch (e) { sec.innerHTML = `<div class="view-head"><h2 tabindex="-1">Benefits</h2></div><div class="view-error" role="alert"><span>Couldn't load benefits: ${esc(e.message)}</span><button type="button" id="bn-retry">Try again</button></div>`;
+      sec.querySelector('#bn-retry').onclick = () => show(true); }
     finally { loading = null; }
   }
 
-  function route() {
-    const on = location.hash.replace('#', '').split('/')[0] === 'benefits';
-    const sec = document.getElementById('v-benefits');
-    const tab = document.querySelector('nav.tabs [data-tab="benefits"]');
-    if (!sec) return;
-    if (on) {
-      // let the app's own router run first, then take over the view
-      setTimeout(() => {
-        document.querySelectorAll('section.view').forEach(v => { if (v !== sec) v.style.display = 'none'; });
-        sec.style.display = 'block';
-        document.querySelectorAll('nav.tabs a').forEach(x => x === tab ? x.setAttribute('aria-current', 'page') : x.removeAttribute('aria-current'));
-        show(false);
-      }, 0);
-    } else {
-      sec.style.display = 'none';
-      if (tab) tab.removeAttribute('aria-current');
-      // the app's own hashchange handler (registered first) has already shown its view
-    }
-  }
-
-  if (!mount()) {
-    const mo = new MutationObserver(() => { if (mount()) mo.disconnect(); });
-    mo.observe(document.documentElement, { childList: true, subtree: true });
-  }
-  window.BenefitsTab = { reload: () => show(true), get model() { return model; } };
+  mount();
+  // invalidate(): after a sync, the next visit recomputes from fresh transactions
+  window.BenefitsTab = { show: () => show(false), reload: () => show(true), invalidate: () => { model = null; }, get model() { return model; } };
 })();

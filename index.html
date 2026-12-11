@@ -13,15 +13,16 @@
 <link rel="icon" type="image/png" href="/icon-192.png">
 <link rel="manifest" href="/manifest.webmanifest">
 <title>Finances</title>
-<script src="https://cdn.plaid.com/link/v2/stable/link-initialize.js"></script>
 <style>
   :root {
     --bg: #f6f7f9; --panel: #fff; --text: #14171c; --muted: #6b7280; --line: #e5e7eb;
-    --accent: #2f5bea; --good: #148a4b; --warn: #b7791f; --bad: #c53030; --track: #eceef2;
+    --accent: #2f5bea; --good: #0f7038; --warn: #8a5a00; --bad: #b42323; --track: #eceef2;
+    --warn-bar: #d48a1a; --shadow: 0 6px 20px rgba(0,0,0,.08);
   }
   @media (prefers-color-scheme: dark) {
     :root { --bg: #0f1115; --panel: #181b21; --text: #e8eaed; --muted: #9aa1ab; --line: #2a2f37;
-      --accent: #6d8cff; --good: #43c17c; --warn: #e2a63b; --bad: #f06363; --track: #262a31; }
+      --accent: #6d8cff; --good: #43c17c; --warn: #e2a63b; --bad: #f06363; --track: #262a31;
+      --warn-bar: #e2a63b; --shadow: 0 6px 20px rgba(0,0,0,.35); }
   }
   * { box-sizing: border-box; }
   body { margin: 0; font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
@@ -57,6 +58,7 @@
   .card:active { transform: scale(.995); }
   @media (prefers-reduced-motion: reduce) { .is-busy::after { animation-duration: 1.5s; } .is-done, .is-error { animation: none; } }
   .muted { color: var(--muted); }
+  .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
   .num { font-variant-numeric: tabular-nums; }
   .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-bottom: 20px; }
   .stat { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; }
@@ -80,7 +82,7 @@
   .sm-only { display: none; }
   .bar { height: 6px; background: var(--track); border-radius: 99px; overflow: hidden; margin-top: 6px; }
   .bar > span { display: block; height: 100%; background: var(--accent); }
-  .bar.high > span { background: var(--warn); } .bar.over > span { background: var(--bad); }
+  .bar.high > span { background: var(--warn-bar); } .bar.over > span { background: var(--bad); }
   .row { display: flex; justify-content: space-between; font-size: 13px; margin-top: 8px; }
   .art { position: relative; width: 176px; aspect-ratio: 1.586; border-radius: 11px; overflow: hidden; color: #fff;
     background: #1f2a44; box-shadow: 0 8px 18px rgba(0,0,0,.22), inset 0 0 0 1px rgba(255,255,255,.14); flex: none; }
@@ -431,15 +433,154 @@
   }
 
   @media (max-width: 640px) { .hide-sm { display: none; } .art.big { width: 100%; max-width: 320px; } }
+
+  /* ================= 2026-12 audit additions ================= */
+  /* sticky section nav on desktop so tabs stay reachable on long pages */
+  @media (min-width: 641px) {
+    .tabs { position: sticky; top: 0; z-index: 7; background: color-mix(in srgb, var(--bg) 92%, transparent);
+      backdrop-filter: saturate(1.4) blur(10px); -webkit-backdrop-filter: saturate(1.4) blur(10px); padding-top: 4px; margin-top: -8px; }
+  }
+  #synced.stale { color: var(--warn); font-weight: 600; }
+  /* stat tiles that navigate */
+  a.stat-link { text-decoration: none; color: inherit; display: block; border-radius: 12px; }
+  a.stat-link .stat { height: 100%; transition: border-color .15s, box-shadow .15s; }
+  a.stat-link:hover .stat, a.stat-link:focus-visible .stat { border-color: var(--accent); box-shadow: var(--shadow); }
+  a.stat-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .stat .label .go { opacity: .55; margin-left: 2px; }
+  /* attention strip */
+  .attn { display: grid; gap: 8px; margin-bottom: 16px; }
+  .attn:empty { display: none; }
+  .attn-item { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-radius: 12px; border: 1px solid var(--line);
+    background: var(--panel); font-size: 14px; }
+  .attn-item.bad { border-color: color-mix(in srgb, var(--bad) 40%, var(--line)); background: color-mix(in srgb, var(--bad) 7%, var(--panel)); }
+  .attn-item.warn { border-color: color-mix(in srgb, var(--warn) 40%, var(--line)); background: color-mix(in srgb, var(--warn) 8%, var(--panel)); }
+  .attn-item .dot { width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--muted); }
+  .attn-item.bad .dot { background: var(--bad); } .attn-item.warn .dot { background: var(--warn); }
+  .attn-item .txt { flex: 1; min-width: 0; }
+  .attn-item .txt a { color: inherit; font-weight: 600; }
+  .attn-item button { padding: 4px 12px; font-size: 13px; flex: none; }
+  /* skeletons */
+  .skel { border-radius: 8px; background: linear-gradient(90deg, var(--track) 25%, color-mix(in srgb, var(--track) 55%, var(--panel)) 37%, var(--track) 63%);
+    background-size: 400% 100%; animation: skel 1.3s ease infinite; }
+  .skel-line { height: 12px; margin: 6px 0; } .skel-big { height: 26px; width: 60%; margin: 8px 0; }
+  .skel-row { height: 76px; border-radius: 14px; }
+  @keyframes skel { 0% { background-position: 100% 50%; } 100% { background-position: 0 50%; } }
+  @media (prefers-reduced-motion: reduce) { .skel { animation: none; } }
+  /* view-level error */
+  .view-error { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 12px 14px;
+    margin-bottom: 14px; border-radius: 12px; border: 1px solid color-mix(in srgb, var(--bad) 40%, var(--line));
+    background: color-mix(in srgb, var(--bad) 7%, var(--panel)); font-size: 14px; }
+  /* toasts */
+  #toasts { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); z-index: 60; display: grid; gap: 8px;
+    width: min(440px, calc(100% - 24px)); pointer-events: none; }
+  .toast { pointer-events: auto; display: flex; align-items: center; gap: 12px; padding: 11px 14px; border-radius: 12px; font-size: 14px;
+    background: #1d2129; color: #f3f4f6; box-shadow: 0 10px 30px rgba(0,0,0,.25); animation: toast-in .2s ease-out; }
+  @media (prefers-color-scheme: dark) { .toast { background: #2a2f38; } }
+  .toast.error { background: #7f1d1d; } .toast.ok { background: #14532d; }
+  .toast .msg { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .toast button { background: transparent; color: inherit; border-color: rgba(255,255,255,.35); padding: 4px 10px; font-size: 13px; flex: none; }
+  .toast button:hover:not(:disabled) { background: rgba(255,255,255,.12) !important; border-color: rgba(255,255,255,.6) !important; }
+  .toast .x { border: 0; font-size: 18px; line-height: 1; padding: 2px 6px; opacity: .7; }
+  @keyframes toast-in { from { opacity: 0; transform: translateY(8px); } }
+  @media (max-width: 640px) { #toasts { bottom: calc(84px + env(safe-area-inset-bottom)); } }
+  /* chart */
+  .chart-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 6px; }
+  .chart-head .seg { margin: 0; }
+  .chart-head .seg button { padding: 3px 10px; font-size: 12.5px; }
+  .chart-plot { position: relative; touch-action: pan-y; cursor: crosshair; }
+  .chart-plot .hover-line { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--muted); opacity: .5; pointer-events: none; display: none; }
+  .chart-plot .hover-dot { position: absolute; width: 10px; height: 10px; margin: -5px 0 0 -5px; border-radius: 50%; background: var(--accent);
+    box-shadow: 0 0 0 3px var(--panel); pointer-events: none; display: none; }
+  .chart-plot .tip { position: absolute; top: -6px; transform: translate(-50%, -100%); background: var(--text); color: var(--panel);
+    font-size: 12.5px; padding: 4px 8px; border-radius: 7px; white-space: nowrap; pointer-events: none; display: none; font-weight: 600; }
+  .chart-plot.on .hover-line, .chart-plot.on .hover-dot, .chart-plot.on .tip { display: block; }
+  .chart .ylab { position: absolute; left: 4px; font-size: 11px; color: var(--muted); pointer-events: none; background: color-mix(in srgb, var(--panel) 80%, transparent); padding: 0 3px; border-radius: 4px; }
+  /* detail summary + settings disclosure */
+  .art-summary { flex: 1; min-width: 240px; display: grid; gap: 4px; align-content: center; }
+  .art-summary .big-bal { font-size: 32px; font-weight: 650; letter-spacing: -.01em; line-height: 1.15; }
+  .art-summary .bar { height: 8px; max-width: 420px; }
+  .art-summary .facts { display: flex; gap: 6px 14px; flex-wrap: wrap; font-size: 13px; color: var(--muted); margin-top: 6px; align-items: center; }
+  .art-summary .facts .tag { margin-left: 0; }
+  .settings { flex: 0 0 calc(100% + 36px); border-top: 1px solid var(--line); margin: 4px -18px -18px; }
+  h2[tabindex="-1"]:focus { outline: none; }
+  #account-btn .lbl { display: none; }
+  #account-btn { padding-left: 9px; padding-right: 9px; }
+  .settings > summary { list-style: none; cursor: pointer; padding: 12px 18px; display: flex; align-items: center; gap: 8px;
+    font-size: 14px; font-weight: 600; color: var(--muted); user-select: none; }
+  .settings > summary::-webkit-details-marker { display: none; }
+  .settings > summary:hover { color: var(--text); }
+  .settings > summary .caret { font-size: 18px; transform: rotate(0deg); }
+  .settings[open] > summary .caret { transform: rotate(90deg); }
+  .settings > .art-form { padding: 0 18px 18px; max-width: 640px; }
+  .detail-head .titles { flex: 1; min-width: 0; }
+  .detail-head .titles h2 { flex: none; }
+  .detail-head .titles .muted { font-size: 13px; margin-top: 2px; }
+  /* category filter chips */
+  .cats .cat-chip { font: inherit; font-size: 13px; padding: 3px 10px; border-radius: 99px; border: 1px solid transparent;
+    background: var(--track); color: var(--muted); cursor: pointer; }
+  .cats .cat-chip[aria-pressed="true"] { background: color-mix(in srgb, var(--accent) 14%, var(--panel)); border-color: var(--accent); color: var(--accent); }
+  .foot { display: flex; align-items: center; justify-content: space-between; gap: 8px 12px; flex-wrap: wrap; }
+  .foot .foot-actions { display: flex; gap: 8px; }
+  .foot button { padding: 4px 12px; font-size: 13px; }
+  .toolbar .icon-only { flex: none; padding: 7px 10px; }
+  tr.click-row { cursor: pointer; }
+  tr.click-row:hover td { background: color-mix(in srgb, var(--accent) 5%, transparent); }
+  tr.click-row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+  /* account menu */
+  .menu-wrap { position: relative; }
+  .avatar { width: 22px; height: 22px; border-radius: 50%; background: var(--accent); color: #fff; font-size: 12px; font-weight: 700;
+    display: inline-grid; place-items: center; flex: none; }
+  .menu { position: absolute; right: 0; top: calc(100% + 6px); z-index: 20; min-width: 240px; background: var(--panel); border: 1px solid var(--line);
+    border-radius: 12px; box-shadow: 0 12px 32px rgba(0,0,0,.18); padding: 6px; display: grid; }
+  .menu[hidden] { display: none; }
+  .menu .who { padding: 8px 10px 10px; font-size: 13px; color: var(--muted); border-bottom: 1px solid var(--line); margin-bottom: 4px; overflow-wrap: anywhere; }
+  .menu button { border: 0; text-align: left; padding: 9px 10px; border-radius: 8px; display: flex; justify-content: space-between; gap: 10px; }
+  @media (min-width: 641px) { .menu .sm-menu { display: none; } }
+  .menu button:active:not(:disabled) { transform: none; box-shadow: none; }
+  .menu kbd, .kbd-list kbd { font: 600 11.5px ui-monospace, SFMono-Regular, Menlo, monospace; padding: 1px 6px; border-radius: 5px;
+    border: 1px solid var(--line); background: var(--bg); color: var(--muted); }
+  .kbd-list { display: grid; grid-template-columns: auto 1fr; gap: 8px 14px; font-size: 14px; margin: 0; }
+  .kbd-list dt { text-align: right; }
+  .kbd-list dd { margin: 0; }
+  #privacy-btn[aria-pressed="true"] { color: var(--accent); border-color: var(--accent); }
+  /* privacy mode: blur every money figure until toggled off */
+  body.privacy .num, body.privacy .bn-kv, body.privacy #v-benefits .r, body.privacy .bn-val, body.privacy .chart-plot,
+  body.privacy .stat .value, body.privacy .big-bal { filter: blur(7px); transition: filter .15s; }
+  /* alert dialog dependent inputs */
+  .opt input:disabled { opacity: .45; }
+  .modal :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  @media (max-width: 640px) {
+    #alerts-btn { display: none; }
+    .rec-hide { min-width: 40px; min-height: 40px; font-size: 20px; }
+    .art-summary .big-bal { font-size: 28px; }
+    .settings { margin: 4px -14px -14px; flex-basis: calc(100% + 28px); }
+    .cats { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+    .cats::-webkit-scrollbar { display: none; }
+    .cats .cat-chip, .cats .badge { flex: none; white-space: nowrap; }
+    .settings > summary { padding: 12px 14px; } .settings > .art-form { padding: 0 14px 14px; }
+    .menu { position: fixed; left: 8px; right: 8px; top: calc(60px + env(safe-area-inset-top)); min-width: 0; }
+    .attn-item { padding: 10px 12px; font-size: 13.5px; }
+    .chart-head .seg button { padding: 4px 9px; }
+  }
 </style>
 </head>
 <body>
 <main>
   <header>
     <div class="brand"><h1>Finances</h1><span id="synced" class="muted"></span></div>
+    <button id="privacy-btn" class="icon-btn" aria-pressed="false" title="Hide balances (H)" aria-label="Hide balances"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg><span class="lbl">Hide</span></button>
     <button id="alerts-btn" class="icon-btn" title="Push alerts" aria-label="Push alerts"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8a6 6 0 1112 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 003.4 0"/></svg><span class="lbl">Alerts</span></button>
-    <button id="refresh" class="icon-btn" aria-label="Refresh"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 11-2.64-6.36L21 8M21 3v5h-5"/></svg><span class="lbl">Refresh</span></button>
-    <button id="account-btn" class="icon-btn" title="Sign out" aria-label="Sign out" hidden><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4M16 17l5-5-5-5M21 12H9"/></svg><span class="lbl">Sign out</span></button>
+    <button id="refresh" class="icon-btn" aria-label="Sync all accounts now" title="Sync all accounts now (R)"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 11-2.64-6.36L21 8M21 3v5h-5"/></svg><span class="lbl">Sync</span></button>
+    <div class="menu-wrap">
+      <button id="account-btn" class="icon-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="account-menu" aria-label="Account" hidden><span class="avatar" id="avatar">D</span><span class="lbl">Account</span></button>
+      <div class="menu" id="account-menu" role="menu" hidden>
+        <div class="who" id="menu-who"></div>
+        <button role="menuitemcheckbox" id="menu-privacy" aria-checked="false"><span>Hide balances</span><kbd>H</kbd></button>
+        <button role="menuitem" id="menu-alerts" class="sm-menu"><span>Push alerts</span></button>
+        <button role="menuitem" id="menu-keys"><span>Keyboard shortcuts</span><kbd>?</kbd></button>
+        <button role="menuitem" id="menu-signout"><span>Sign out</span></button>
+      </div>
+    </div>
   </header>
   <nav class="tabs" aria-label="Sections">
     <a href="#overview" data-tab="overview"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 13h8V3H3zM13 21h8V11h-8zM3 21h8v-6H3zM13 3v6h8V3z"/></svg><span>Overview</span></a>
@@ -447,12 +588,14 @@
     <a href="#cash" data-tab="cash"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10l9-6 9 6M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18"/></svg><span>Cash</span></a>
     <a href="#investments" data-tab="investments"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17l6-6 4 4 8-8M15 7h6v6"/></svg><span>Investments</span></a>
     <a href="#recurring" data-tab="recurring"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M17 2l4 4-4 4"/><path d="M3 11V9a3 3 0 013-3h15M7 22l-4-4 4-4"/><path d="M21 13v2a3 3 0 01-3 3H3"/></svg><span>Recurring</span></a>
+    <a href="#benefits" data-tab="benefits"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12v9H4v-9"/><path d="M2 7h20v5H2z"/><path d="M12 21V7"/><path d="M12 7H7.5a2.5 2.5 0 010-5C11 2 12 7 12 7zM12 7h4.5a2.5 2.5 0 000-5C13 2 12 7 12 7z"/></svg><span>Benefits</span></a>
   </nav>
 
   <section id="v-overview" class="view">
+    <h2 class="sr-only" tabindex="-1">Overview</h2>
+    <div class="attn" id="ov-attn" aria-label="Needs attention"></div>
     <div class="stats" id="ov-stats"></div>
     <div class="panel chart" id="ov-chart"></div>
-    <div class="breakdown" id="ov-breakdown"></div>
     <div class="panel" id="ov-upcoming" style="margin-bottom:20px"></div>
     <div class="panel">
       <div class="panel-title"><span>Connections</span><span class="muted" style="font-weight:400;font-size:13px" id="ov-conn-count"></span></div>
@@ -465,7 +608,7 @@
 
   <section id="list" class="view">
     <div class="view-head">
-      <h2>Credit cards</h2>
+      <h2 tabindex="-1">Credit cards</h2>
       <button class="ghost" data-toggle-all="cards">Collapse all</button>
       <button id="link" class="primary">+ Link card</button>
     </div>
@@ -475,7 +618,7 @@
 
   <section id="v-cash" class="view">
     <div class="view-head">
-      <h2>Cash</h2>
+      <h2 tabindex="-1">Cash</h2>
       <button class="ghost" data-toggle-all="cash">Collapse all</button>
       <button id="link-cash" class="primary">+ Add bank account</button>
     </div>
@@ -485,7 +628,7 @@
 
   <section id="v-inv" class="view">
     <div class="view-head">
-      <h2>Investments</h2>
+      <h2 tabindex="-1">Investments</h2>
       <button class="ghost" data-toggle-all="inv">Collapse all</button>
       <button id="link-inv" class="primary">+ Link investment account</button>
     </div>
@@ -501,7 +644,7 @@
 
   <section id="v-rec" class="view">
     <div class="view-head">
-      <h2>Recurring charges</h2>
+      <h2 tabindex="-1">Recurring charges</h2>
       <span class="muted" style="font-size:13px">Found in the last 13 months of card and bank activity</span>
     </div>
     <div class="stats" id="rec-stats"></div>
@@ -512,14 +655,14 @@
   <section id="detail" class="view">
     <div class="detail-head">
       <button id="back">← Cards</button>
-      <h2 id="d-title"></h2>
+      <div class="titles"><h2 id="d-title" tabindex="-1"></h2><div class="muted" id="d-sub"></div></div>
     </div>
     <div class="panel art-panel" id="d-art"></div>
     <div class="stats" id="d-stats"></div>
     <div class="panel">
       <div class="toolbar">
-        <input id="search" type="search" placeholder="Search merchant or category">
-        <select id="range">
+        <input id="search" type="search" placeholder="Search merchant or category" aria-label="Search transactions">
+        <select id="range" aria-label="Date range">
           <option value="30">Last 30 days</option>
           <option value="90" selected>Last 90 days</option>
           <option value="365">Last 12 months</option>
@@ -527,10 +670,10 @@
         </select>
       </div>
       <div class="cats" id="cats"></div>
-      <table>
+      <div class="scroll-x"><table>
         <thead><tr><th>Date</th><th>Merchant</th><th class="hide-sm">Category</th><th class="amt">Amount</th></tr></thead>
         <tbody id="tx"></tbody>
-      </table>
+      </table></div>
       <div class="foot" id="tx-foot"></div>
     </div>
   </section>
@@ -538,15 +681,15 @@
   <section id="acct" class="view">
     <div class="detail-head">
       <button id="a-back">← Back</button>
-      <h2 id="a-title"></h2>
+      <div class="titles"><h2 id="a-title" tabindex="-1"></h2><div class="muted" id="a-sub"></div></div>
     </div>
     <div class="panel art-panel" id="a-head"></div>
     <div class="stats" id="a-stats"></div>
     <div class="panel" id="a-holdings"></div>
     <div class="panel" id="a-activity">
       <div class="toolbar">
-        <input id="a-search" type="search" placeholder="Search">
-        <select id="a-range">
+        <input id="a-search" type="search" placeholder="Search" aria-label="Search activity">
+        <select id="a-range" aria-label="Date range">
           <option value="30">Last 30 days</option>
           <option value="90">Last 90 days</option>
           <option value="365">Last 12 months</option>
@@ -561,7 +704,10 @@
       <div class="foot" id="a-foot"></div>
     </div>
   </section>
+
+  <section id="v-benefits" class="view"></section>
 </main>
+<div id="toasts" role="status" aria-live="polite"></div>
 
 <script>
 const $ = s => document.querySelector(s);
@@ -569,6 +715,11 @@ const $ = s => document.querySelector(s);
 const BASE = 'https://n8n.accel-ar-ate.io/webhook/cards-api';
 const usd = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
 const money = v => v == null ? '—' : usd.format(v);
+// Whole dollars for headline totals, where cents are noise; tables and balances keep cents.
+const usd0 = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 });
+const money0 = v => v == null ? '—' : usd0.format(Math.round(v) || 0);
+const signed0 = v => v == null ? '—' : (Math.round(v) < 0 ? '−' + money0(-v) : money0(v));
+const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const toDate = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
 const fmtDate = s => s ? toDate(s).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : '—';
@@ -595,9 +746,17 @@ function isOverdue(c) {
 }
 // Due date has passed but the payment was made: nothing to act on until the next statement.
 const isPastDuePaid = c => { const d = daysUntil(c.next_due_date); return d != null && d < 0 && !isOverdue(c); };
+// A card with a payment still to make: upcoming (or overdue) due date and a statement or minimum owed.
+const owes = c => (c.last_statement_balance || 0) > 0 || (c.minimum_payment || 0) > 0;
+const hasPaymentDue = (c, withinDays) => !!c.next_due_date && owes(c) &&
+  (isOverdue(c) || (!isPastDuePaid(c) && daysUntil(c.next_due_date) <= withinDays));
+const billedToPrimary = c => !c.next_due_date && isAdditionalCard(c);
+function nextDueCard(list) {
+  return list.filter(c => hasPaymentDue(c, 3650)).sort((a, b) => a.next_due_date.localeCompare(b.next_due_date))[0] || null;
+}
 function dueBadge(c) {
   const d = daysUntil(c.next_due_date);
-  if (d == null) return '<span class="badge">No due date</span>';
+  if (d == null) return billedToPrimary(c) ? '<span class="badge">Billed to primary</span>' : '<span class="badge">No due date</span>';
   if (isOverdue(c)) return '<span class="badge late">Overdue</span>';
   if (d < 0) return `<span class="badge ok">${c.current_balance != null && c.current_balance <= 0 ? 'Paid' : 'Payment made'}</span>`;
   const label = d === 0 ? 'Due today' : d === 1 ? 'Due tomorrow' : `Due in ${d} days`;
@@ -650,7 +809,7 @@ async function saveTag(btn, a, target) {
     a.tag = tag;
     btn.closest('.seg').querySelectorAll('[data-tag]').forEach(b => b.setAttribute('aria-checked', String(b.dataset.tag === tag)));
     const p = btn.closest('.seg').previousElementSibling; if (p) p.textContent = 'Shown as a badge in the lists.';
-  } catch (e) { alert('Could not save: ' + e.message); }
+  } catch (e) { toastError('Could not save', e); }
 }
 const utilCls = pct => pct >= 100 ? 'over' : pct >= 30 ? 'high' : '';
 const safeColor = v => /^#[0-9a-f]{6}$/i.test(v || '') ? v : null;
@@ -784,7 +943,10 @@ function updateAccountBtn() {
   const s = readSession();
   if (!btn) return;
   btn.hidden = !s;
-  if (s) btn.title = `Sign out ${s.email || ''}`.trim();
+  if (!s) return;
+  btn.title = s.email ? `Signed in as ${s.email}` : 'Account';
+  $('#avatar').textContent = (s.email || 'D')[0].toUpperCase();
+  $('#menu-who').innerHTML = s.email ? `Signed in as<br><strong style="color:var(--text)">${esc(s.email)}</strong>` : 'Signed in';
 }
 // Shared with benefits.js
 window.dashboardAuth = { authHeader, signOut, session: readSession, requireSignIn };
@@ -843,38 +1005,95 @@ async function api(path, opts = {}, attempt = 0) {
     return api(path, opts, attempt + 1);
   }
   const body = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(`HTTP ${res.status} on ${path.split('?')[0]}: ${body.error || body.message || res.statusText || 'no details'}`);
+  if (!res.ok) throw new Error(`HTTP ${res.status} on ${path.split('?')[0].replace(BASE, '')}: ${body.error || body.message || res.statusText || 'no details'}`);
+  if ((opts.method || 'GET') !== 'GET') invalidate();         // any write can change what the lists show
   return body;
 }
 
+// ---------- read cache ----------
+// GETs are cached in memory (never on disk) for a minute and shared while in flight, so switching tabs
+// is instant and the Overview doesn't refetch what Cards just loaded. Writes, Sync and Refresh clear it.
+const CACHE_TTL = 60 * 1000;
+const cache = new Map();
+function cached(path, { force = false } = {}) {
+  const e = cache.get(path);
+  if (!force && e) {
+    if (e.pending) return e.pending;
+    if (Date.now() - e.t < CACHE_TTL) return Promise.resolve(e.data);
+  }
+  const pending = api(path).then(data => { cache.set(path, { t: Date.now(), data }); return data; },
+    err => { if (e && !e.pending) cache.set(path, e); else cache.delete(path); throw err; });
+  cache.set(path, { ...(e && !e.pending ? e : {}), pending });
+  return pending;
+}
+function invalidate() { cache.clear(); window.BenefitsTab?.invalidate?.(); }
+
+// ---------- toasts (replace blocking alert dialogs) ----------
+function toast(message, { type = 'info', actionLabel, onAction, timeout } = {}) {
+  const box = document.getElementById('toasts');
+  const el = document.createElement('div');
+  el.className = `toast ${type}`;
+  el.setAttribute('role', type === 'error' ? 'alert' : 'status');
+  el.innerHTML = `<span class="msg">${esc(message)}</span>${actionLabel ? `<button class="act">${esc(actionLabel)}</button>` : ''}<button class="x" aria-label="Dismiss">×</button>`;
+  const close = () => { clearTimeout(el._t); el.remove(); };
+  el.querySelector('.x').addEventListener('click', close);
+  if (actionLabel) el.querySelector('.act').addEventListener('click', () => { close(); onAction?.(); });
+  box.appendChild(el);
+  while (box.children.length > 3) box.firstElementChild.remove();
+  const ms = timeout ?? (type === 'error' ? 9000 : actionLabel ? 7000 : 3500);
+  if (ms) el._t = setTimeout(close, ms);
+  return close;
+}
+const toastError = (prefix, e) => toast(`${prefix}: ${e?.message || e}`, { type: 'error' });
+let offlineToast = null;
+addEventListener('offline', () => { offlineToast = toast("You're offline. Showing what was last loaded.", { type: 'error', timeout: 0 }); });
+addEventListener('online', () => { offlineToast?.(); offlineToast = null; toast('Back online'); invalidate(); route(); });
+
+// ---------- skeletons (first load only; later loads keep the previous numbers on screen) ----------
+function skeleton(sel, kind, n = 4) {
+  const el = $(sel);
+  if (!el || el.innerHTML.trim()) return;
+  el.innerHTML = kind === 'stats'
+    ? Array.from({ length: n }, () => '<div class="stat" aria-hidden="true"><div class="skel skel-line" style="width:40%"></div><div class="skel skel-big"></div><div class="skel skel-line" style="width:55%"></div></div>').join('')
+    : Array.from({ length: n }, () => '<div class="skel skel-row" aria-hidden="true"></div>').join('');
+}
 // ---------- list view ----------
 let cards = [];
+async function fetchCards(opts) {
+  // normalizeCard mutates, so work on copies and keep the cached response pristine
+  cards = (await cached(BASE + '/cards', opts)).map(c => normalizeCard({ ...c }));
+  return cards;
+}
 async function loadCards() {
-  cards = (await api(BASE + '/cards')).map(normalizeCard);
+  skeleton('#stats', 'stats'); skeleton('#cards', 'rows', 4);
+  await fetchCards();
   renderStats();
   renderCards();
 }
 
 function renderStats() {
-  const bal = cards.reduce((s, c) => s + (c.current_balance || 0), 0);
-  const lim = cards.reduce((s, c) => s + (c.credit_limit || 0), 0);
-  const util = lim ? bal / lim * 100 : null;
-  const soon = cards.filter(c => { const d = daysUntil(c.next_due_date); return d != null && d <= 14; });
-  const minDue = soon.reduce((s, c) => s + (c.minimum_payment || 0), 0);
-  const stmtDue = soon.reduce((s, c) => s + (c.last_statement_balance || 0), 0);
-  const next = cards.find(c => c.next_due_date && daysUntil(c.next_due_date) >= 0);
-  const top = cards.filter(c => c.credit_limit > 0).map(c => ({ c, pct: c.current_balance / c.credit_limit * 100 }))
-    .sort((a, b) => b.pct - a.pct)[0];
+  const bal = sum(cards, c => c.current_balance);
+  // Utilization only counts cards that have a limit; a charge card's balance (no preset limit) would inflate it.
+  const limited = cards.filter(c => c.credit_limit > 0);
+  const lim = sum(limited, c => c.credit_limit), limBal = sum(limited, c => c.current_balance);
+  const util = lim ? limBal / lim * 100 : null;
+  // Only cards with a payment still to make: a past due date that was already paid is not "due".
+  const soon = cards.filter(c => hasPaymentDue(c, 14));
+  const minDue = sum(soon, c => c.minimum_payment);
+  const stmtDue = sum(soon, c => c.last_statement_balance);
+  const next = nextDueCard(cards);
+  const top = limited.map(c => ({ c, pct: c.current_balance / c.credit_limit * 100 })).sort((a, b) => b.pct - a.pct)[0];
+  const excluded = cards.length - limited.length;
   $('#stats').innerHTML = `
     <div class="stat"><div class="label">Total balance</div><div class="value num">${money(bal)}</div>
-      <div class="sub">${cards.length} card${cards.length === 1 ? '' : 's'}</div></div>
+      <div class="sub">${plural(cards.length, 'card')}</div></div>
     <div class="stat"><div class="label">Utilization</div><div class="value num">${util == null ? '—' : util.toFixed(1) + '%'}</div>
-      <div class="sub num">${money(bal)} of ${money(lim)}</div>
+      <div class="sub num">${money(limBal)} of ${money(lim)}${excluded ? ` · ${excluded} without a limit not counted` : ''}</div>
       ${top && top.pct >= 30 ? `<div class="sub">Highest: <span class="${top.pct >= 70 ? 'neg' : ''}" style="${top.pct < 70 ? 'color:var(--warn)' : ''}">${esc(displayName(top.c))} ${top.pct.toFixed(0)}%</span></div>` : ''}</div>
     <div class="stat"><div class="label">Due next 14 days</div><div class="value num">${money(stmtDue)}</div>
-      <div class="sub num">Minimums ${money(minDue)}</div></div>
+      <div class="sub num">${soon.length ? `${plural(soon.length, 'card')} · minimums ${money(minDue)}` : 'Nothing due'}</div></div>
     <div class="stat"><div class="label">Next due</div><div class="value">${next ? fmtDate(next.next_due_date) : '—'}</div>
-      <div class="sub">${next ? esc(next.institution_name || next.name) : ''}</div></div>`;
+      <div class="sub">${next ? `${esc(displayName(next))} · ${money(next.last_statement_balance)}` : 'No payments due'}</div></div>`;
 }
 
 // ---------- collapsible groups ----------
@@ -955,7 +1174,7 @@ function cardRow(c) {
       </div>
       <div class="c-due">
         <div class="cell-label">Next due</div>
-        ${!c.next_due_date && isAdditionalCard(c)
+        ${billedToPrimary(c)
           ? `<div class="due-line" style="font-weight:500">Billed to the primary card</div><div class="mini muted">Shares the main account's statement</div>`
           : `<div class="due-line">${fmtDate(c.next_due_date)} ${dueBadge(c)}</div>
              <div class="mini muted num">Min ${money(c.minimum_payment)} · Stmt ${money(c.last_statement_balance)}</div>`}
@@ -973,8 +1192,7 @@ function cardGroupHead(issuer, cs) {
   const lim = sum(withLimit, c => c.credit_limit);
   const balLimited = sum(withLimit, c => c.current_balance);
   const pct = lim ? balLimited / lim * 100 : 0;
-  const upcoming = cs.filter(c => c.next_due_date && daysUntil(c.next_due_date) >= 0).sort((a, b) => a.next_due_date.localeCompare(b.next_due_date));
-  const next = upcoming[0];
+  const next = nextDueCard(cs);
   const overdue = cs.some(isOverdue);
   const shown = cs.slice(0, 4);
   return `
@@ -986,12 +1204,13 @@ function cardGroupHead(issuer, cs) {
       <div class="bar ${utilCls(pct)}"><span style="width:${Math.max(0, Math.min(pct, 100)).toFixed(1)}%"></span></div>
       <div class="mini muted num">${lim ? pct.toFixed(0) + '% of ' + money(lim) + ' combined limit · Avail ' + money(Math.max(0, lim - balLimited)) : 'No limits reported'}</div></div>
     <div class="c-due"><div class="cell-label">Next due</div>
-      <div class="due-line">${overdue ? '<span class="badge late">Overdue</span>' : next ? `${fmtDate(next.next_due_date)} ${dueBadge(next)}` : '—'}</div>
+      <div class="due-line">${overdue ? '<span class="badge late">Overdue</span>' : next ? `${fmtDate(next.next_due_date)} ${dueBadge(next)}` : '<span class="badge ok">Nothing due</span>'}</div>
       <div class="mini muted num">Stmts ${money(sum(cs, c => c.last_statement_balance))} · Min ${money(sum(cs, c => c.minimum_payment))}</div></div>
     <div class="c-spend"><div class="cell-label">30-day spend</div><div class="num" style="font-weight:600">${money(sum(cs, c => c.spend_30d))}</div></div>`;
 }
 function renderCards() {
   if (!cards.length) {
+    $('#cards').className = 'list';
     $('#cards').innerHTML = `<div class="empty"><p><strong>No cards linked yet.</strong></p>
       <p class="muted">Link each issuer once. Balances, due dates and transactions sync automatically after that.</p></div>`;
     syncToggleAll('cards');
@@ -1019,12 +1238,33 @@ $('#cards').addEventListener('keydown', e => {
 
 // ---------- detail view ----------
 let detail = null;
-async function loadDetail(id) {
-  detail = await api(`${BASE}/card?id=${encodeURIComponent(id)}&days=${$('#range').value}`);
-  const c = normalizeCard(detail.card);
-  $('#d-title').innerHTML = `${esc(c.institution_name || '')} · ${cardLabel(c)}`;
-  const pct = c.credit_limit ? (c.current_balance / c.credit_limit * 100).toFixed(1) + '%' : '—';
+const settingsOpen = { card: false, account: false };       // keep the settings disclosure open across re-renders
+const TX_PAGE = 100;
+const txView = { card: { limit: TX_PAGE, cat: null }, account: { limit: TX_PAGE, cat: null } };
+function resetTxView(k) { txView[k] = { limit: TX_PAGE, cat: null }; }
+async function loadDetail(id, { keepView = false } = {}) {
+  if (detail?.card?.account_id !== id) {                    // a different card: don't show the previous one's numbers
+    detail = null; $('#d-title').textContent = ''; $('#d-sub').textContent = ''; $('#d-art').innerHTML = '<div class="skel skel-row" style="flex:1"></div>';
+    $('#d-stats').innerHTML = ''; skeleton('#d-stats', 'stats'); $('#tx').innerHTML = ''; $('#cats').innerHTML = ''; $('#tx-foot').innerHTML = '';
+  }
+  if (!keepView) resetTxView('card');
+  const data = await cached(`${BASE}/card?id=${encodeURIComponent(id)}&days=${$('#range').value}`);
+  detail = { ...data, card: normalizeCard({ ...data.card }) };
+  const c = detail.card;
+  document.title = `${displayName(c)} · Finances`;
+  $('#d-title').innerHTML = cardLabel(c);
+  $('#d-sub').innerHTML = `${esc(c.institution_name || '')}${tagBadge(c)}`;
+  const pct = c.credit_limit ? c.current_balance / c.credit_limit * 100 : null;
   $('#d-art').innerHTML = `${cardArt(c, 'big')}
+    <div class="art-summary">
+      <div class="cell-label">Current balance</div>
+      <div class="big-bal num">${money(c.current_balance)}</div>
+      ${pct != null ? `<div class="bar ${utilCls(pct)}"><span style="width:${Math.max(0, Math.min(pct, 100)).toFixed(1)}%"></span></div>
+        <div class="mini muted num">${pct.toFixed(1)}% of ${money(c.credit_limit)} limit${limitNote(c)} · ${money(c.available_credit)} available</div>`
+        : `<div class="mini muted">${noLimitText(c)}</div>`}
+      <div class="facts">${c.purchase_apr != null ? `<span>Purchase APR ${c.purchase_apr}%</span>` : ''}<span class="num">30-day spend ${money(c.spend_30d)}</span>${acctAlertInline(c)}</div>
+    </div>
+    <details class="settings" id="d-settings"${settingsOpen.card ? ' open' : ''}><summary><span class="caret" aria-hidden="true">›</span>Card settings · name, type, limit, image</summary>
     <div class="art-form">
       <label class="cell-label" for="nm-input">Card name</label>
       <p class="muted" style="font-size:13px;margin:2px 0 6px">Plaid reports this card as “${esc(cleanIssuerName(c.official_name) || cleanIssuerName(c.name) || 'unnamed')}”. Set the name you want to see.</p>
@@ -1044,25 +1284,54 @@ async function loadDetail(id) {
       <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
         <input id="img-url" type="url" inputmode="url" placeholder="https://…" value="${esc(c.image_url || '')}" style="flex:1;min-width:200px">
         <span class="muted" style="font-size:13px">or</span>
-        <label class="btn-like" for="img-file">Upload image…</label>
+        <label class="btn-like" for="img-file" tabindex="0" role="button">Upload image…</label>
         <input id="img-file" type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden>
       </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;align-items:center">
-        <button id="img-save" class="primary">Save</button>
+        <button id="img-save" class="primary">Save changes</button>
         ${imageSrc(c) ? '<button id="img-clear">Use generated image</button>' : ''}
       </div>
-    </div>`;
+    </div></details>`;
+  $('#d-settings').addEventListener('toggle', e => { settingsOpen.card = e.target.open; });
+  const lastPay = c.last_payment_amount > 0;
+  const nextLabel = billedToPrimary(c) ? 'Billed to primary' : fmtDate(c.next_due_date);
   $('#d-stats').innerHTML = `
-    <div class="stat"><div class="label">Current balance</div><div class="value num">${money(c.current_balance)}</div>
-      <div class="sub num">${pct} of ${money(c.credit_limit)}${limitNote(c)}</div></div>
-    <div class="stat"><div class="label">Next payment</div><div class="value">${fmtDate(c.next_due_date)}</div>
-      <div class="sub">${dueBadge(c)}${stmtRemainingNote(c)}</div></div>
+    <div class="stat"><div class="label">Next payment</div><div class="value">${nextLabel}</div>
+      <div class="sub">${billedToPrimary(c) ? "Shares the main account's statement" : dueBadge(c) + stmtRemainingNote(c)}</div></div>
     <div class="stat"><div class="label">Statement balance</div><div class="value num">${money(c.last_statement_balance)}</div>
-      <div class="sub num">Min ${money(c.minimum_payment)} · Closed ${fmtDate(c.last_statement_date)}</div></div>
-    <div class="stat"><div class="label">Last payment</div><div class="value num">${money(c.last_payment_amount)}</div>
-      <div class="sub">${fmtDate(c.last_payment_date)}${c.purchase_apr != null ? ` · APR ${c.purchase_apr}%` : ''}</div></div>`;
+      <div class="sub num">Min ${money(c.minimum_payment)}${c.last_statement_date ? ' · Closed ' + fmtDate(c.last_statement_date) : ''}</div></div>
+    <div class="stat"><div class="label">Last payment</div><div class="value num">${lastPay ? money(c.last_payment_amount) : '—'}</div>
+      <div class="sub">${lastPay ? fmtDate(c.last_payment_date) : 'None reported'}</div></div>
+    <div class="stat"><div class="label">Available credit</div><div class="value num">${c.credit_limit ? money(c.available_credit) : '—'}</div>
+      <div class="sub">${c.credit_limit ? `of ${money(c.credit_limit)}${limitNote(c)}` : noLimitText(c)}</div></div>`;
   renderTx();
 }
+const acctAlertInline = a => a.error_code ? `<span class="neg">Sync error: ${esc(a.error_code === 'ITEM_LOGIN_REQUIRED' ? 'sign-in expired' : a.error_code)}</span>
+  <button data-reconnect="${esc(a.item_id)}" style="padding:3px 10px;font-size:13px">Reconnect</button>` : '';
+
+// Category chips double as filters; totals and the CSV export follow the current search + filter.
+function catChips(rows, view, amountSign = 1) {
+  const byCat = {};
+  for (const t of rows) if (t.amount * amountSign > 0) byCat[t.category ?? 'null'] = (byCat[t.category ?? 'null'] || 0) + t.amount * amountSign;
+  const list = Object.entries(byCat).sort((a, b) => b[1] - a[1]).slice(0, 8);
+  if (view.cat && !list.some(([k]) => k === view.cat)) list.unshift([view.cat, byCat[view.cat] || 0]);
+  return list.map(([k, v]) => `<button class="cat-chip" data-cat="${esc(k)}" aria-pressed="${view.cat === k}">${esc(titleCase(k === 'null' ? null : k))} <span class="num">${money(v)}</span></button>`).join('');
+}
+function txFilter(list, term, view) {
+  return list.filter(t => (!term || [t.merchant_name, t.name, titleCase(t.category)].some(v => v && v.toLowerCase().includes(term)))
+    && (!view.cat || String(t.category ?? 'null') === view.cat));
+}
+function txFoot(sel, shown, total, summary) {
+  $(sel).innerHTML = `<span>${summary}</span><span class="foot-actions">${shown < total
+    ? `<button data-more>Show ${Math.min(TX_PAGE, total - shown)} more</button>` : ''}${total ? '<button data-csv>Export CSV</button>' : ''}</span>`;
+}
+function downloadCsv(name, rows) {
+  const q = v => /[",\n]/.test(String(v ?? '')) ? `"${String(v).replace(/"/g, '""')}"` : String(v ?? '');
+  const csv = rows.map(r => r.map(q).join(',')).join('\n');
+  const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(new Blob([csv], { type: 'text/csv' })), download: name });
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+const slug = v => String(v || 'export').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
 // How much of the last statement balance is still unpaid, from payments posted after it closed.
 // Uses the loaded transactions, so it needs the selected range to reach back to the statement date.
@@ -1077,29 +1346,37 @@ function stmtRemainingNote(c) {
     : ` <span class="num muted">· ${money(left)} of statement left</span>`;
 }
 function renderTx() {
+  const view = txView.card;
   const term = $('#search').value.trim().toLowerCase();
-  const rows = detail.transactions.filter(t => !term ||
-    [t.merchant_name, t.name, titleCase(t.category)].some(v => v && v.toLowerCase().includes(term)));
-
-  const byCat = {};
-  for (const t of rows) if (t.amount > 0) byCat[t.category] = (byCat[t.category] || 0) + t.amount;
-  $('#cats').innerHTML = Object.entries(byCat).sort((a, b) => b[1] - a[1]).slice(0, 6)
-    .map(([k, v]) => `<span class="badge">${esc(titleCase(k === 'null' ? null : k))} <span class="num">${money(v)}</span></span>`).join('')
+  const all = txFilter(detail.transactions, term, view);
+  $('#cats').innerHTML = catChips(txFilter(detail.transactions, term, { cat: null }), view)
     || '<span class="muted" style="font-size:13px">No spending in this range</span>';
-
+  const rows = all.slice(0, view.limit);
   $('#tx').innerHTML = rows.map(t => `<tr>
       <td class="num">${fmtDate(t.date)}</td>
       <td>${esc(t.merchant_name || t.name)}${t.pending ? '<span class="pending">PENDING</span>' : ''}</td>
       <td class="hide-sm muted">${esc(titleCase(t.category))}</td>
       <td class="amt num ${t.amount < 0 ? 'credit' : ''}">${t.amount < 0 ? '−' + money(-t.amount) : money(t.amount)}</td>
-    </tr>`).join('') || '<tr><td colspan="4" class="muted">No transactions</td></tr>';
-
-  const charges = rows.filter(t => t.amount > 0).reduce((s, t) => s + t.amount, 0);
-  const credits = rows.filter(t => t.amount < 0).reduce((s, t) => s - t.amount, 0);
-  $('#tx-foot').innerHTML = `${rows.length} transactions · Charges <span class="num">${money(charges)}</span> · Payments & credits <span class="num credit">${money(credits)}</span>`;
+    </tr>`).join('') || `<tr><td colspan="4" class="muted">${term || view.cat ? 'No transactions match' : 'No transactions in this range'}</td></tr>`;
+  const charges = sum(all.filter(t => t.amount > 0), t => t.amount);
+  const credits = -sum(all.filter(t => t.amount < 0), t => t.amount);
+  txFoot('#tx-foot', rows.length, all.length, `${rows.length < all.length ? `Showing ${rows.length} of ` : ''}${plural(all.length, 'transaction')} · Charges <span class="num">${money(charges)}</span> · Payments &amp; credits <span class="num credit">${money(credits)}</span>`);
 }
-
-$('#search').addEventListener('input', () => detail && renderTx());
+$('#cats').addEventListener('click', e => {
+  const b = e.target.closest('[data-cat]'); if (!b || !detail) return;
+  txView.card.cat = txView.card.cat === b.dataset.cat ? null : b.dataset.cat; txView.card.limit = TX_PAGE; renderTx();
+});
+$('#tx-foot').addEventListener('click', e => {
+  if (!detail) return;
+  if (e.target.closest('[data-more]')) { txView.card.limit += TX_PAGE; renderTx(); }
+  if (e.target.closest('[data-csv]')) {
+    const rows = txFilter(detail.transactions, $('#search').value.trim().toLowerCase(), txView.card);
+    downloadCsv(`${slug(displayName(detail.card))}-${detail.card.mask || ''}-transactions.csv`,
+      [['Date', 'Merchant', 'Description', 'Category', 'Amount', 'Pending'], ...rows.map(t => [t.date, t.merchant_name || '', t.name || '', titleCase(t.category), t.amount, t.pending ? 'yes' : ''])]);
+  }
+});
+let searchTimer;
+$('#search').addEventListener('input', () => { clearTimeout(searchTimer); searchTimer = setTimeout(() => { if (!detail) return; txView.card.limit = TX_PAGE; renderTx(); }, 120); });
 // image_action: keep (name only) | url (set/replace link) | upload (store file) | clear (back to generated)
 async function saveCard(image_action, extra = {}, btnId = 'img-save', doneText = 'Saved') {
   const btn = $('#' + btnId);
@@ -1108,12 +1385,12 @@ async function saveCard(image_action, extra = {}, btnId = 'img-save', doneText =
   try {
     const display_name = $('#nm-input').value.trim();
     await api(BASE + '/card-image', { method: 'POST', body: JSON.stringify({ account_id: detail.card.account_id, display_name, image_action, ...extra }) });
-    await loadDetail(detail.card.account_id);               // re-renders the form, so confirm on the new button
+    await loadDetail(detail.card.account_id, { keepView: true });   // re-renders the form, so confirm on the new button
     flashButton($('#' + btnId) || $('#img-save'), true, doneText);
   } catch (e) {
     setBusy(btn, false);
     flashButton(btn, false, 'Failed');
-    alert('Could not save: ' + e.message);
+    toastError('Could not save', e);
   }
 }
 function saveFromForm() {
@@ -1122,7 +1399,7 @@ function saveFromForm() {
   const limit = raw === '' ? null : Number(raw);
   if (limit !== null && (!Number.isFinite(limit) || limit <= 0 || limit > 1e7)) {
     flashButton($('#img-save'), false, 'Check limit');
-    return alert('Enter the credit limit as a dollar amount, for example 12000.');
+    return toast('Enter the credit limit as a dollar amount, for example 12000.', { type: 'error' });
   }
   const extra = (limit ?? null) !== (detail.card.credit_limit_manual ?? null) ? { credit_limit_manual: limit } : {};
   const url = $('#img-url').value.trim();
@@ -1158,6 +1435,8 @@ async function imageFileToDataUrl(file) {
   } finally { URL.revokeObjectURL(objectUrl); }
 }
 $('#d-art').addEventListener('click', e => {
+  const rc = e.target.closest('[data-reconnect]');
+  if (rc) return openLink({ itemId: rc.dataset.reconnect }, rc);
   if (e.target.id === 'img-save') saveFromForm();
   const tb = e.target.closest('[data-tag]');
   if (tb && tb.getAttribute('aria-checked') !== 'true') saveTag(tb, detail.card);
@@ -1172,22 +1451,25 @@ $('#d-art').addEventListener('change', async e => {
     setBusy(label, false);
     label.id = label.id || 'img-upload-label';
     await saveCard('upload', { image_data }, 'img-save', 'Uploaded');
-  } catch (err) { setBusy(label, false); flashButton(label, false, 'Failed'); alert(err.message); }
+  } catch (err) { setBusy(label, false); flashButton(label, false, 'Failed'); toast(err.message, { type: 'error' }); }
   e.target.value = '';
 });
 $('#d-art').addEventListener('keydown', e => {
+  if (e.target.matches('label[for="img-file"]') && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); $('#img-file').click(); }
   if (['img-url', 'nm-input', 'limit-input'].includes(e.target.id) && e.key === 'Enter') saveFromForm();
 });
-$('#range').addEventListener('change', () => detail && loadDetail(detail.card.account_id));
-$('#back').addEventListener('click', () => { location.hash = 'cards'; });
+$('#range').addEventListener('change', () => detail && loadDetail(detail.card.account_id, { keepView: true }).catch(e => toastError('Load failed', e)));
+$('#back').addEventListener('click', () => goBack('cards'));
 
 // ---------- bank + investment accounts ----------
 let acctData = { accounts: [], holdings: [], history: [], items: [] };
-async function loadAccounts() {
-  acctData = await api(BASE + '/accounts');
+async function loadAccounts(opts) {
+  acctData = await cached(BASE + '/accounts', opts);
   setSynced();
   return acctData;
 }
+const lastSyncedAt = () => (acctData.items || []).map(i => i.last_synced).filter(Boolean).sort().pop();
+const STALE_HOURS = 24;
 function relTime(iso) {
   const m = Math.round((Date.now() - Date.parse(iso)) / 60000);
   if (m < 1) return 'just now';
@@ -1198,10 +1480,12 @@ function relTime(iso) {
 }
 setInterval(() => { if (!$('#refresh').classList.contains('is-busy') && acctData.items.length) setSynced(); }, 60000);
 function setSynced() {
-  const t = (acctData.items || []).map(i => i.last_synced).filter(Boolean).sort().pop();
+  const t = lastSyncedAt();
   const el = $('#synced');
-  el.textContent = t ? `Synced ${relTime(t)}` : '';
-  el.title = t ? new Date(t).toLocaleString() : '';
+  const stale = t && Date.now() - Date.parse(t) > STALE_HOURS * 3600000;
+  el.textContent = t ? `${stale ? 'Last synced' : 'Synced'} ${relTime(t)}` : '';
+  el.classList.toggle('stale', !!stale);
+  el.title = t ? `Most recent sync: ${new Date(t).toLocaleString()}` : '';
 }
 const SUBTYPE_LABEL = { '401k': '401(k)', '403b': '403(b)', '403B': '403(b)', '457b': '457(b)', '401a': '401(a)', 'roth 401k': 'Roth 401(k)',
   ira: 'IRA', roth: 'Roth IRA', 'sep ira': 'SEP IRA', 'simple ira': 'SIMPLE IRA', hsa: 'HSA', cd: 'CD', '529': '529 plan',
@@ -1232,44 +1516,60 @@ const sum = (list, f) => list.reduce((s, x) => s + (f(x) || 0), 0);
 
 // ---------- overview ----------
 async function loadOverview() {
-  await Promise.all([loadAccounts(), loadCards()]);
+  skeleton('#ov-stats', 'stats');
+  await Promise.all([loadAccounts(), fetchCards()]);
   renderOverview();
 }
 function renderOverview() {
   const accts = acctData.accounts;
-  const cash = sum(accts.filter(a => a.type === 'depository'), a => a.current_balance);
-  const inv = sum(accts.filter(a => a.type === 'investment'), a => a.current_balance);
+  const dep = accts.filter(a => a.type === 'depository'), invs = accts.filter(a => a.type === 'investment');
+  const cash = sum(dep, a => a.current_balance);
+  const inv = sum(invs, a => a.current_balance);
   const other = sum(accts.filter(a => a.type === 'loan'), a => -a.current_balance);
   const debt = sum(cards, c => c.current_balance);
   const net = cash + inv + other - debt;
   const h = acctData.history;
   const prev = h.length > 1 ? h[Math.max(0, h.length - 31)] : null;
-  $('#ov-stats').innerHTML = `
-    <div class="stat"><div class="label">Net worth</div><div class="value num">${signed(net)}</div>
-      <div class="sub num">${prev ? `<span class="${gainCls(net - prev.net)}">${net - prev.net >= 0 ? '+' : ''}${signed(net - prev.net)}</span> since ${fmtDate(prev.date)}` : 'Cash + investments − cards'}</div></div>
-    <div class="stat"><div class="label">Cash</div><div class="value num">${money(cash)}</div>
-      <div class="sub">${accts.filter(a => a.type === 'depository').length} accounts</div></div>
-    <div class="stat"><div class="label">Investments</div><div class="value num">${money(inv)}</div>
-      <div class="sub">${accts.filter(a => a.type === 'investment').length} accounts</div></div>
-    <div class="stat"><div class="label">Card balances</div><div class="value num">${debt ? '−' + money(debt) : money(0)}</div>
-      <div class="sub">${cards.length} cards</div></div>`;
-  renderChart(h);
-  const link = (tab, label, value, sub) => `<a href="#${tab}"><div class="stat"><div class="label">${label}</div>
+  const retire = sum(invs.filter(isRetirement), a => a.current_balance);
+  const next = nextDueCard(cards);
+  const link = (tab, label, value, sub) => `<a class="stat-link" href="#${tab}"><div class="stat"><div class="label">${label}<span class="go" aria-hidden="true"> →</span></div>
     <div class="value num">${value}</div><div class="sub">${sub}</div></div></a>`;
-  const retire = sum(accts.filter(a => a.type === 'investment' && isRetirement(a)), a => a.current_balance);
-  $('#ov-breakdown').innerHTML =
-    link('cash', 'Cash accounts →', money(cash), 'Checking, savings, money market') +
-    link('investments', 'Investments →', money(inv), `Retirement ${money(retire)} · Other ${money(inv - retire)}`) +
-    link('cards', 'Credit cards →', debt ? '−' + money(debt) : money(0), cards.find(c => c.next_due_date && daysUntil(c.next_due_date) >= 0)
-      ? 'Next due ' + fmtDate(cards.filter(c => c.next_due_date && daysUntil(c.next_due_date) >= 0).map(c => c.next_due_date).sort()[0]) : 'No upcoming due dates');
+  $('#ov-stats').innerHTML = `
+    <div class="stat"><div class="label">Net worth</div><div class="value num">${signed0(net)}</div>
+      <div class="sub num">${prev ? `<span class="${gainCls(net - prev.net)}">${net - prev.net >= 0 ? '+' : ''}${signed0(net - prev.net)}</span> since ${fmtDate(prev.date)}` : 'Cash + investments − cards'}</div></div>
+    ${link('cash', 'Cash', money0(cash), `${plural(dep.length, 'account')} · checking ${money0(sum(dep.filter(a => a.subtype === 'checking'), a => a.current_balance))}`)}
+    ${link('investments', 'Investments', money0(inv), `Retirement ${money0(retire)} · other ${money0(inv - retire)}`)}
+    ${link('cards', 'Card balances', debt ? '−' + money0(debt) : money0(0), next ? `Next due ${fmtDate(next.next_due_date)} · ${esc(displayName(next))}` : `${plural(cards.length, 'card')} · nothing due`)}`;
+  renderAttention();
+  renderChart(h);
   renderUpcoming(cash);
   renderConnections();
 }
+// What needs action, at the top of the page: overdue or imminent payments, broken connections, stale data.
+function renderAttention() {
+  const out = [];
+  for (const c of cards.filter(isOverdue)) out.push(['bad', `<a href="#card/${esc(c.account_id)}">${esc(displayName(c))}</a> is overdue · minimum ${money(c.minimum_payment)}`]);
+  for (const c of cards.filter(c => !isOverdue(c) && hasPaymentDue(c, 3)).sort((a, b) => a.next_due_date.localeCompare(b.next_due_date))) {
+    const d = daysUntil(c.next_due_date);
+    out.push(['warn', `<a href="#card/${esc(c.account_id)}">${esc(displayName(c))}</a> due ${d === 0 ? 'today' : d === 1 ? 'tomorrow' : 'in ' + d + ' days'} · statement <span class="num">${money(c.last_statement_balance)}</span>`]);
+  }
+  for (const i of (acctData.items || []).filter(i => i.error_code)) {
+    out.push(['bad', `<strong>${esc(i.institution_name || 'A connection')}</strong> ${i.error_code === 'ITEM_LOGIN_REQUIRED' ? 'needs you to sign in again' : 'has a sync error (' + esc(i.error_code) + ')'}; its balances are from ${i.last_synced ? relTime(i.last_synced) : 'before the error'}.`,
+      `<button data-reconnect="${esc(i.item_id)}">Reconnect</button>`]);
+  }
+  const t = lastSyncedAt();
+  if (t && Date.now() - Date.parse(t) > STALE_HOURS * 3600000) out.push(['warn', `Balances were last synced ${relTime(t)}.`, '<button data-sync-now>Sync now</button>']);
+  $('#ov-attn').innerHTML = out.map(([k, html, act]) => `<div class="attn-item ${k}"><span class="dot" aria-hidden="true"></span><span class="txt">${html}</span>${act || ''}</div>`).join('');
+}
+$('#ov-attn').addEventListener('click', e => {
+  const rc = e.target.closest('[data-reconnect]');
+  if (rc) return openLink({ itemId: rc.dataset.reconnect }, rc);
+  if (e.target.closest('[data-sync-now]')) $('#refresh').click();
+});
 // Card payments due in the next 30 days (and anything overdue), with how far checking and savings cover them.
 function renderUpcoming(cash) {
   // Only cards with something to pay: a $0 statement (or a credit balance) has nothing due.
-  const due = cards.filter(c => c.next_due_date && (isOverdue(c) || (!isPastDuePaid(c) && daysUntil(c.next_due_date) <= 30))
-      && ((c.last_statement_balance || 0) > 0 || (c.minimum_payment || 0) > 0))
+  const due = cards.filter(c => hasPaymentDue(c, 30))
     .sort((a, b) => a.next_due_date.localeCompare(b.next_due_date));
   if (!due.length) { $('#ov-upcoming').innerHTML = `<div class="panel-title"><span>Upcoming card payments</span></div>
     <p class="muted" style="margin:12px 14px;font-size:14px">Nothing due in the next 30 days.</p>`; return; }
@@ -1278,7 +1578,7 @@ function renderUpcoming(cash) {
   $('#ov-upcoming').innerHTML = `<div class="panel-title"><span>Upcoming card payments · next 30 days</span>
       <span class="muted num" style="font-weight:400;font-size:13px">${cover == null ? '' : `Cash covers statement balances ${cover >= 10 ? Math.floor(cover) : cover.toFixed(1)}×`}</span></div>
     <div class="scroll-x"><table class="upcoming"><thead><tr><th class="hide-sm">Due</th><th>Card</th><th class="amt">Statement</th><th class="amt hide-sm">Minimum</th><th class="amt hide-sm">Current balance</th></tr></thead>
-    <tbody>${due.map(c => `<tr data-card="${esc(c.account_id)}" style="cursor:pointer">
+    <tbody>${due.map(c => `<tr class="click-row" data-card="${esc(c.account_id)}" tabindex="0" role="link" aria-label="${esc(displayName(c))}, open card">
         <td class="num hide-sm"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">${fmtDate(c.next_due_date)} ${dueBadge(c)}</div></td>
         <td class="up-card"><div class="up-name">${esc(displayName(c))}</div>
           <div class="muted up-sub">${esc(c.institution_name || '')}${c.mask ? ' ••' + esc(c.mask) : ''}</div>
@@ -1292,16 +1592,27 @@ $('#ov-upcoming').addEventListener('click', e => {
   const r = e.target.closest('[data-card]');
   if (r) location.hash = 'card/' + r.dataset.card;
 });
-function renderChart(h) {
-  if (h.length < 2) {
+$('#ov-upcoming').addEventListener('keydown', e => {
+  const r = e.target.closest('[data-card]');
+  if (r && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); location.hash = 'card/' + r.dataset.card; }
+});
+let chartRange = (() => { try { return localStorage.getItem('chartRange') || '90'; } catch { return '90'; } })();
+const CHART_RANGES = [['30', '1M'], ['90', '3M'], ['365', '1Y'], ['all', 'All']];
+function renderChart(hAll) {
+  if (hAll.length < 2) {
     $('#ov-chart').innerHTML = `<div class="cell-label">Net worth trend</div>
       <p class="muted" style="margin:6px 0 4px;font-size:14px">The trend builds from today: each day the dashboard syncs, it records every balance.
       Plaid doesn't provide past balances, so there's no history before the first sync.</p>`;
     return;
   }
+  const lastDate = toDate(hAll[hAll.length - 1].date);
+  const cutoff = chartRange === 'all' ? null : new Date(lastDate - Number(chartRange) * 86400000).toISOString().slice(0, 10);
+  let h = cutoff ? hAll.filter(p => p.date >= cutoff) : hAll;
+  if (h.length < 2) h = hAll.slice(-2);
   const W = 600, H = 150, P = 4;
   const vals = h.map(p => p.net);
   let lo = Math.min(...vals), hi = Math.max(...vals);
+  const rawLo = lo, rawHi = hi;
   if (hi === lo) { hi += 1; lo -= 1; }
   const pad = (hi - lo) * 0.08; lo -= pad; hi += pad;
   const x = i => P + i * (W - 2 * P) / (h.length - 1);
@@ -1309,14 +1620,49 @@ function renderChart(h) {
   const line = h.map((p, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(p.net).toFixed(1)}`).join('');
   const area = `${line}L${x(h.length - 1).toFixed(1)},${H}L${x(0).toFixed(1)},${H}Z`;
   const first = h[0], last = h[h.length - 1], d = last.net - first.net;
-  $('#ov-chart').innerHTML = `<div class="cell-label">Net worth trend</div>
-    <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Net worth from ${fmtDate(first.date)} to ${fmtDate(last.date)}">
-      <defs><linearGradient id="nwfill" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="var(--accent)" stop-opacity=".22"/><stop offset="1" stop-color="var(--accent)" stop-opacity="0"/></linearGradient></defs>
-      <path d="${area}" fill="url(#nwfill)"/><path d="${line}" fill="none" stroke="var(--accent)" stroke-width="2" vector-effect="non-scaling-stroke"/>
-    </svg>
-    <div class="meta num"><span>${fmtDate(first.date)} · ${signed(first.net)}</span>
-      <span class="${gainCls(d)}">${d >= 0 ? '+' : ''}${signed(d)}</span><span>${fmtDate(last.date)} · ${signed(last.net)}</span></div>`;
+  const pctChg = first.net ? d / Math.abs(first.net) * 100 : null;
+  const span = hAll.length > 1 ? (toDate(hAll[hAll.length - 1].date) - toDate(hAll[0].date)) / 86400000 : 0;
+  $('#ov-chart').innerHTML = `<div class="chart-head"><span class="cell-label" style="margin:0">Net worth trend</span>
+      <div class="seg" role="radiogroup" aria-label="Chart range">${CHART_RANGES.filter(([k]) => k === 'all' || k === '30' || span > Number(k) * 0.5)
+        .map(([k, l]) => `<button role="radio" data-range="${k}" aria-checked="${k === chartRange}">${l}</button>`).join('')}</div></div>
+    <div class="chart-plot" tabindex="0" aria-label="Net worth chart. Use left and right arrow keys to read values.">
+      <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Net worth from ${fmtDate(first.date)} to ${fmtDate(last.date)}: ${signed0(first.net)} to ${signed0(last.net)}">
+        <defs><linearGradient id="nwfill" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="var(--accent)" stop-opacity=".22"/><stop offset="1" stop-color="var(--accent)" stop-opacity="0"/></linearGradient></defs>
+        <path d="${area}" fill="url(#nwfill)"/><path d="${line}" fill="none" stroke="var(--accent)" stroke-width="2" vector-effect="non-scaling-stroke"/>
+      </svg>
+      <span class="ylab num" style="top:${(y(rawHi) / H * 100).toFixed(1)}%;transform:translateY(-50%)">${money0(rawHi)}</span>
+      ${rawLo !== rawHi ? `<span class="ylab num" style="top:${(y(rawLo) / H * 100).toFixed(1)}%;transform:translateY(-50%)">${money0(rawLo)}</span>` : ''}
+      <span class="hover-line"></span><span class="hover-dot"></span><span class="tip num"></span>
+    </div>
+    <div class="meta num"><span>${fmtDate(first.date)} · ${signed0(first.net)}</span>
+      <span class="${gainCls(d)}">${d >= 0 ? '+' : ''}${signed0(d)}${pctChg != null ? ` (${d >= 0 ? '+' : ''}${pctChg.toFixed(1)}%)` : ''}</span><span>${fmtDate(last.date)} · ${signed0(last.net)}</span></div>`;
+  const plot = $('#ov-chart .chart-plot');
+  let idx = null;
+  const show = i => {
+    idx = Math.max(0, Math.min(h.length - 1, i));
+    const px = x(idx) / W * 100, py = y(h[idx].net) / H * 100;
+    plot.classList.add('on');
+    plot.querySelector('.hover-line').style.left = px + '%';
+    Object.assign(plot.querySelector('.hover-dot').style, { left: px + '%', top: py + '%' });
+    const tip = plot.querySelector('.tip');
+    tip.textContent = `${fmtDate(h[idx].date)} · ${signed0(h[idx].net)}`;
+    tip.style.left = Math.max(12, Math.min(88, px)) + '%';
+  };
+  const fromEvent = e => { const r = plot.getBoundingClientRect(); show(Math.round(((e.clientX - r.left) / r.width * W - P) / (W - 2 * P) * (h.length - 1))); };
+  plot.addEventListener('pointermove', fromEvent);
+  plot.addEventListener('pointerdown', fromEvent);
+  plot.addEventListener('pointerleave', () => { plot.classList.remove('on'); idx = null; });
+  plot.addEventListener('blur', () => { plot.classList.remove('on'); idx = null; });
+  plot.addEventListener('keydown', e => {
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); show((idx ?? h.length - 1) + (e.key === 'ArrowLeft' ? -1 : 1)); }
+    if (e.key === 'Home') { e.preventDefault(); show(0); } if (e.key === 'End') { e.preventDefault(); show(h.length - 1); }
+  });
 }
+$('#ov-chart').addEventListener('click', e => {
+  const b = e.target.closest('[data-range]'); if (!b) return;
+  chartRange = b.dataset.range; try { localStorage.setItem('chartRange', chartRange); } catch {}
+  renderChart(acctData.history);
+});
 const KIND_LABEL = { cards: 'Cards', cash: 'Bank', investments: 'Investments' };
 function renderConnections() {
   const items = [...acctData.items].sort((a, b) => String(a.institution_name).localeCompare(String(b.institution_name)));
@@ -1324,9 +1670,9 @@ function renderConnections() {
   $('#ov-conn').innerHTML = items.map(i => {
     const kind = i.kind || 'cards';
     const status = i.error_code ? `<span class="status-bad">${esc(i.error_code === 'ITEM_LOGIN_REQUIRED' ? 'Sign-in expired' : i.error_code)}</span>`
-      : i.last_synced ? '<span class="status-ok">OK</span>' : '<span class="status-wait">Waiting for first sync</span>';
+      : i.last_synced ? '<span class="status-ok">Connected</span>' : '<span class="status-wait">Waiting for first sync</span>';
     return `<tr><td><strong>${esc(i.institution_name || 'Unknown')}</strong></td><td class="hide-sm muted">${KIND_LABEL[kind] || kind}</td>
-      <td>${status}</td><td class="hide-sm muted num">${i.last_synced ? new Date(i.last_synced).toLocaleString() : '—'}</td>
+      <td>${status}</td><td class="hide-sm muted num" title="${i.last_synced ? esc(new Date(i.last_synced).toLocaleString()) : ''}">${i.last_synced ? relTime(i.last_synced) : '—'}</td>
       <td><div class="actions">${kind !== 'investments' ? `<button data-add-accounts="${esc(i.item_id)}" title="Share more accounts (e.g. checking or savings) from this bank">Add accounts</button>` : ''}
         ${i.error_code ? `<button data-reconnect="${esc(i.item_id)}">Reconnect</button>` : ''}</div></td></tr>`;
   }).join('') || '<tr><td colspan="5" class="muted">Nothing linked yet.</td></tr>';
@@ -1339,7 +1685,7 @@ $('#ov-conn').addEventListener('click', e => {
 });
 
 // ---------- cash ----------
-async function loadCash() { await loadAccounts(); renderCash(); }
+async function loadCash() { skeleton('#cash-stats', 'stats'); skeleton('#cash-list', 'rows', 3); await loadAccounts(); renderCash(); }
 function acctRow(a, extra, dupNames) {
   const dup = !a.display_name && dupNames?.has(acctName(a));
   return `<div class="acct" data-acct="${esc(a.account_id)}" tabindex="0" role="button">
@@ -1412,7 +1758,7 @@ document.addEventListener('click', e => {
 
 // ---------- investments ----------
 let invFilter = 'all';
-async function loadInvestments() { await loadAccounts(); renderInvestments(); }
+async function loadInvestments() { skeleton('#inv-stats', 'stats'); skeleton('#inv-list', 'rows', 3); await loadAccounts(); renderInvestments(); }
 function renderInvestments() {
   const all = acctData.accounts.filter(a => a.type === 'investment');
   const total = sum(all, a => a.current_balance);
@@ -1488,15 +1834,31 @@ for (const id of ['#cash-list', '#inv-list']) {
 // ---------- one bank or investment account ----------
 let acctDetail = null;
 async function loadAccountDetail(id, keepRange) {
-  if (!keepRange) $('#a-range').value = '90';
-  acctDetail = await api(`${BASE}/account?id=${encodeURIComponent(id)}&days=${$('#a-range').value}`);
-  if (acctDetail.error) throw new Error(acctDetail.error);
+  if (!keepRange) { $('#a-range').value = '90'; resetTxView('account'); }
+  if (acctDetail?.account?.account_id !== id) {
+    acctDetail = null; $('#a-title').textContent = ''; $('#a-sub').textContent = ''; $('#a-head').innerHTML = '<div class="skel skel-row" style="flex:1"></div>';
+    $('#a-stats').innerHTML = ''; skeleton('#a-stats', 'stats'); $('#a-tx').innerHTML = ''; $('#a-cats').innerHTML = ''; $('#a-foot').innerHTML = ''; $('#a-holdings').style.display = 'none';
+  }
+  const data = await cached(`${BASE}/account?id=${encodeURIComponent(id)}&days=${$('#a-range').value}`);
+  if (data.error) throw new Error(data.error);
+  acctDetail = { ...data, account: { ...data.account } };
   const a = acctDetail.account;
   const isInv = a.type === 'investment';
   setActiveTab(isInv ? 'investments' : 'cash');
+  document.title = `${acctName(a)} · Finances`;
   $('#a-back').textContent = isInv ? '← Investments' : '← Cash';
-  $('#a-title').innerHTML = `${esc(a.institution_name || '')} · ${esc(acctName(a))}${a.mask ? ' ••' + esc(a.mask) : ''}`;
+  $('#a-title').innerHTML = `${esc(acctName(a))}${a.mask ? ' ••' + esc(a.mask) : ''}`;
+  $('#a-sub').innerHTML = `${esc(a.institution_name || '')} · ${esc(subtypeLabel(a.subtype))}${tagBadge(a)}`;
+  const bal = a.type === 'loan' ? -a.current_balance : a.current_balance;
   $('#a-head').innerHTML = `${instTile(a, 'big')}
+    <div class="art-summary">
+      <div class="cell-label">${isInv ? 'Value' : 'Current balance'}</div>
+      <div class="big-bal num">${signed(bal)}</div>
+      <div class="facts">${!isInv && a.available_balance != null && a.available_balance !== a.current_balance ? `<span class="num">Available ${money(a.available_balance)}</span>` : ''}
+        ${isInv ? `<span>${isRetirement(a) ? 'Retirement account' : 'Taxable / other'}</span>` : ''}
+        ${a.low_balance_alert ? `<span class="num">Low-balance alert below ${money(a.low_balance_alert)}</span>` : ''}${acctAlertInline(a)}</div>
+    </div>
+    <details class="settings" id="a-settings"${settingsOpen.account ? ' open' : ''}><summary><span class="caret" aria-hidden="true">›</span>Account settings · name, type${a.type === 'depository' ? ', low-balance alert' : ''}</summary>
     <div class="art-form">
       <label class="cell-label" for="a-name">Account name</label>
       <p class="muted" style="font-size:13px;margin:2px 0 6px">Plaid reports this ${esc(subtypeLabel(a.subtype).toLowerCase() || 'account')} as “${esc(cleanIssuerName(a.official_name) || cleanIssuerName(a.name) || 'unnamed')}”. Set the name you want to see.</p>
@@ -1509,19 +1871,21 @@ async function loadAccountDetail(id, keepRange) {
         <p class="muted" style="font-size:13px;margin:2px 0 6px">Get a push alert when this account drops below an amount. Leave empty for none.</p>
         <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><div class="money-input"><span>$</span>
           <input id="a-low" type="text" inputmode="decimal" autocomplete="off" placeholder="e.g. 1,000" value="${a.low_balance_alert ? Number(a.low_balance_alert).toLocaleString('en-US') : ''}"></div>
-          <button id="a-low-save">Save</button></div>` : ''}${acctAlert(a)}
-    </div>`;
+          <button id="a-low-save">Save</button></div>` : ''}
+    </div></details>`;
+  $('#a-settings').addEventListener('toggle', e => { settingsOpen.account = e.target.open; });
   if (isInv) renderInvDetail(); else renderCashDetail();
 }
 function renderCashDetail() {
   const a = acctDetail.account;
   $('#a-holdings').style.display = 'none';
   $('#a-stats').innerHTML = `
-    <div class="stat"><div class="label">Current balance</div><div class="value num">${signed(a.current_balance)}</div><div class="sub">${esc(subtypeLabel(a.subtype))}</div></div>
     <div class="stat"><div class="label">Available</div><div class="value num">${money(a.available_balance)}</div><div class="sub">After pending activity</div></div>
     <div class="stat"><div class="label">Money in · 30 days</div><div class="value num pos">${money(a.in_30d)}</div><div class="sub">Deposits and transfers in</div></div>
     <div class="stat"><div class="label">Money out · 30 days</div><div class="value num">${money(a.out_30d)}</div>
-      <div class="sub num">Net <span class="${gainCls((a.in_30d || 0) - (a.out_30d || 0))}">${signed((a.in_30d || 0) - (a.out_30d || 0))}</span></div></div>`;
+      <div class="sub num">Net <span class="${gainCls((a.in_30d || 0) - (a.out_30d || 0))}">${signed((a.in_30d || 0) - (a.out_30d || 0))}</span></div></div>
+    <div class="stat"><div class="label">Low-balance alert</div><div class="value num">${a.low_balance_alert ? money(a.low_balance_alert) : '—'}</div>
+      <div class="sub">${a.low_balance_alert ? 'Push alert below this amount' : 'Off · set it in Account settings'}</div></div>`;
   $('#a-search').placeholder = 'Search description or category';
   $('#a-thead').innerHTML = '<tr><th>Date</th><th>Description</th><th class="hide-sm">Category</th><th class="amt">Amount</th></tr>';
   renderAcctTx();
@@ -1529,25 +1893,43 @@ function renderCashDetail() {
 function renderAcctTx() {
   const a = acctDetail.account;
   if (a.type === 'investment') return renderInvActivity();
+  const view = txView.account;
   const term = $('#a-search').value.trim().toLowerCase();
-  const rows = acctDetail.transactions.filter(t => !term ||
-    [t.merchant_name, t.name, titleCase(t.category)].some(v => v && v.toLowerCase().includes(term)));
-  const byCat = {};
-  for (const t of rows) if (t.amount > 0) byCat[t.category] = (byCat[t.category] || 0) + t.amount;
-  $('#a-cats').innerHTML = Object.entries(byCat).sort((x, y) => y[1] - x[1]).slice(0, 6)
-    .map(([k, v]) => `<span class="badge">${esc(titleCase(k === 'null' ? null : k))} <span class="num">${money(v)}</span></span>`).join('')
+  const all = txFilter(acctDetail.transactions, term, view);
+  $('#a-cats').innerHTML = catChips(txFilter(acctDetail.transactions, term, { cat: null }), view)
     || '<span class="muted" style="font-size:13px">No money out in this range</span>';
+  const rows = all.slice(0, view.limit);
   // Plaid sign: positive = money out, negative = money in. Shown from the account's point of view.
   $('#a-tx').innerHTML = rows.map(t => `<tr>
       <td class="num">${fmtDate(t.date)}</td>
       <td>${esc(t.merchant_name || t.name)}${t.pending ? '<span class="pending">PENDING</span>' : ''}</td>
       <td class="hide-sm muted">${esc(titleCase(t.category))}</td>
       <td class="amt num ${t.amount < 0 ? 'credit' : ''}">${t.amount < 0 ? '+' + money(-t.amount) : '−' + money(t.amount)}</td>
-    </tr>`).join('') || '<tr><td colspan="4" class="muted">No transactions in this range</td></tr>';
-  const out = rows.filter(t => t.amount > 0).reduce((s, t) => s + t.amount, 0);
-  const inn = rows.filter(t => t.amount < 0).reduce((s, t) => s - t.amount, 0);
-  $('#a-foot').innerHTML = `${rows.length} transactions · Money in <span class="num credit">${money(inn)}</span> · Money out <span class="num">${money(out)}</span>`;
+    </tr>`).join('') || `<tr><td colspan="4" class="muted">${term || view.cat ? 'No transactions match' : 'No transactions in this range'}</td></tr>`;
+  const out = sum(all.filter(t => t.amount > 0), t => t.amount);
+  const inn = -sum(all.filter(t => t.amount < 0), t => t.amount);
+  txFoot('#a-foot', rows.length, all.length, `${rows.length < all.length ? `Showing ${rows.length} of ` : ''}${plural(all.length, 'transaction')} · Money in <span class="num credit">${money(inn)}</span> · Money out <span class="num">${money(out)}</span>`);
 }
+$('#a-cats').addEventListener('click', e => {
+  const b = e.target.closest('[data-cat]'); if (!b || !acctDetail || acctDetail.account.type === 'investment') return;
+  txView.account.cat = txView.account.cat === b.dataset.cat ? null : b.dataset.cat; txView.account.limit = TX_PAGE; renderAcctTx();
+});
+$('#a-foot').addEventListener('click', e => {
+  if (!acctDetail) return;
+  if (e.target.closest('[data-more]')) { txView.account.limit += TX_PAGE; renderAcctTx(); }
+  if (e.target.closest('[data-csv]')) {
+    const a = acctDetail.account, term = $('#a-search').value.trim().toLowerCase();
+    if (a.type === 'investment') {
+      const rows = invRows(term);
+      downloadCsv(`${slug(acctName(a))}-activity.csv`, [['Date', 'Type', 'Description', 'Ticker', 'Security', 'Quantity', 'Cash'],
+        ...rows.map(t => [t.date, titleCase(t.subtype || t.type), t.name || '', t.ticker_symbol || '', t.security_name || '', t.quantity ?? '', t.amount == null ? '' : -t.amount])]);
+    } else {
+      const rows = txFilter(acctDetail.transactions, term, txView.account);
+      downloadCsv(`${slug(acctName(a))}-${a.mask || ''}-transactions.csv`, [['Date', 'Merchant', 'Description', 'Category', 'Amount (+ in / - out)', 'Pending'],
+        ...rows.map(t => [t.date, t.merchant_name || '', t.name || '', titleCase(t.category), -t.amount, t.pending ? 'yes' : ''])]);
+    }
+  }
+});
 function renderInvDetail() {
   const a = acctDetail.account;
   const hs = acctDetail.holdings;
@@ -1558,11 +1940,13 @@ function renderInvDetail() {
   const divs = acctDetail.investment_transactions.filter(t => t.date >= yearAgo && /dividend|interest/i.test(t.subtype || ''));
   const divTotal = -sum(divs, t => t.amount);
   $('#a-stats').innerHTML = `
-    <div class="stat"><div class="label">Value</div><div class="value num">${money(value)}</div><div class="sub">${esc(subtypeLabel(a.subtype))}${isRetirement(a) ? ' · Retirement' : ''}</div></div>
+    ${(() => { const top = [...hs].sort((x, y) => (y.institution_value || 0) - (x.institution_value || 0))[0];
+      return `<div class="stat"><div class="label">Largest position</div><div class="value">${top ? esc(top.ticker_symbol || (top.is_cash_equivalent ? 'Cash' : top.name || '—')) : '—'}</div>
+        <div class="sub num">${top ? `${pctText(top.institution_value || 0, value)} of the account · ${plural(hs.length, 'position')}` : 'No holdings reported'}</div></div>`; })()}
     <div class="stat"><div class="label">Cost basis</div><div class="value num">${known.length ? money(basis) : '—'}</div><div class="sub">${known.length} of ${hs.length} positions reported</div></div>
     <div class="stat"><div class="label">Unrealized gain</div><div class="value num ${gainCls(gain)}">${known.length ? signed(gain) : '—'}</div><div class="sub">${known.length ? pctText(gain, basis) : 'No cost basis reported'}</div></div>
     <div class="stat"><div class="label">Dividends &amp; interest</div><div class="value num">${$('#a-range').value >= 365 ? money(divTotal) : '—'}</div>
-      <div class="sub">${$('#a-range').value >= 365 ? 'Last 12 months' : 'Choose 12 or 24 months below'}</div></div>`;
+      <div class="sub">${$('#a-range').value >= 365 ? 'Last 12 months' : '<button data-div12 style="padding:2px 10px;font-size:13px;margin-top:2px">Show last 12 months</button>'}</div></div>`;
   $('#a-holdings').style.display = '';
   $('#a-holdings').innerHTML = `<div class="panel-title"><span>Holdings</span><span class="muted num" style="font-weight:400;font-size:13px">${hs.length} positions</span></div>
     <div class="scroll-x">${holdingsTable(hs, sum(hs, h => h.institution_value), false)}</div>`;
@@ -1570,12 +1954,14 @@ function renderInvDetail() {
   $('#a-thead').innerHTML = '<tr><th>Date</th><th>Activity</th><th class="hide-sm">Security</th><th class="amt hide-sm">Shares</th><th class="amt">Cash</th></tr>';
   renderInvActivity();
 }
+const invRows = term => acctDetail.investment_transactions.filter(t => !term ||
+  [t.ticker_symbol, t.security_name, t.name, t.type, t.subtype].some(v => v && String(v).toLowerCase().includes(term)));
 function renderInvActivity() {
   const term = $('#a-search').value.trim().toLowerCase();
-  const rows = acctDetail.investment_transactions.filter(t => !term ||
-    [t.ticker_symbol, t.security_name, t.name, t.type, t.subtype].some(v => v && String(v).toLowerCase().includes(term)));
+  const all = invRows(term);
+  const rows = all.slice(0, txView.account.limit);
   const byType = {};
-  for (const t of rows) { const k = titleCase(t.subtype || t.type); byType[k] = (byType[k] || 0) + 1; }
+  for (const t of all) { const k = titleCase(t.subtype || t.type); byType[k] = (byType[k] || 0) + 1; }
   $('#a-cats').innerHTML = Object.entries(byType).sort((x, y) => y[1] - x[1]).slice(0, 8)
     .map(([k, n]) => `<span class="badge">${esc(k)} <span class="num">${n}</span></span>`).join('')
     || '<span class="muted" style="font-size:13px">No activity in this range</span>';
@@ -1588,21 +1974,28 @@ function renderInvActivity() {
       <td class="amt num hide-sm">${t.quantity ? Number(t.quantity).toLocaleString('en-US', { maximumFractionDigits: 4 }) : ''}</td>
       <td class="amt num ${cash > 0 ? 'credit' : ''}">${cash == null ? '—' : (cash > 0 ? '+' : '') + signed(cash)}</td></tr>`;
   }).join('') || '<tr><td colspan="5" class="muted">No activity in this range</td></tr>';
-  const divs = rows.filter(t => /dividend|interest/i.test(t.subtype || ''));
-  $('#a-foot').innerHTML = `${rows.length} transactions · Dividends &amp; interest <span class="num credit">${money(-sum(divs, t => t.amount))}</span>`;
+  const divs = all.filter(t => /dividend|interest/i.test(t.subtype || ''));
+  txFoot('#a-foot', rows.length, all.length, `${rows.length < all.length ? `Showing ${rows.length} of ` : ''}${plural(all.length, 'transaction')} · Dividends &amp; interest <span class="num credit">${money(-sum(divs, t => t.amount))}</span>`);
 }
-$('#a-search').addEventListener('input', () => acctDetail && renderAcctTx());
-$('#a-range').addEventListener('change', () => acctDetail && loadAccountDetail(acctDetail.account.account_id, true).catch(e => alert('Load failed: ' + e.message)));
-$('#a-back').addEventListener('click', () => { location.hash = acctDetail?.account?.type === 'investment' ? 'investments' : 'cash'; });
+let aSearchTimer;
+$('#a-stats').addEventListener('click', e => {
+  if (!e.target.closest('[data-div12]') || !acctDetail) return;
+  $('#a-range').value = '365';
+  runButton(e.target.closest('button'), () => loadAccountDetail(acctDetail.account.account_id, true), { done: null }).catch(err => toastError('Load failed', err));
+});
+$('#a-search').addEventListener('input', () => { clearTimeout(aSearchTimer); aSearchTimer = setTimeout(() => { if (!acctDetail) return; txView.account.limit = TX_PAGE; renderAcctTx(); }, 120); });
+$('#a-range').addEventListener('change', () => acctDetail && loadAccountDetail(acctDetail.account.account_id, true).catch(e => toastError('Load failed', e)));
+$('#a-back').addEventListener('click', () => goBack(acctDetail?.account?.type === 'investment' ? 'investments' : 'cash'));
 async function saveLowBalance(btn) {
   const raw = $('#a-low').value.replace(/[$,\s]/g, '');
   const v = raw === '' ? null : Number(raw);
-  if (v !== null && (!Number.isFinite(v) || v <= 0)) return alert('Enter a dollar amount, for example 1000, or leave it empty.');
+  if (v !== null && (!Number.isFinite(v) || v <= 0)) return toast('Enter a dollar amount, for example 1000, or leave it empty.', { type: 'error' });
   try {
     await runButton(btn, () => api(BASE + '/card-image', { method: 'POST', body: JSON.stringify({
       account_id: acctDetail.account.account_id, target: 'account', low_balance_alert: v }) }), { done: v ? 'Saved' : 'Cleared' });
     acctDetail.account.low_balance_alert = v;
-  } catch (e) { alert('Could not save: ' + e.message); }
+    if (acctDetail.account.type !== 'investment') renderCashDetail();
+  } catch (e) { toastError('Could not save', e); }
 }
 async function saveAccountName() {
   const btn = $('#a-save');
@@ -1611,8 +2004,9 @@ async function saveAccountName() {
       account_id: acctDetail.account.account_id, target: 'account', display_name: $('#a-name').value.trim() }) }), { done: 'Saved' });
     acctDetail.account.display_name = $('#a-name').value.trim();
     const a = acctDetail.account;
-    $('#a-title').innerHTML = `${esc(a.institution_name || '')} · ${esc(acctName(a))}${a.mask ? ' ••' + esc(a.mask) : ''}`;
-  } catch (e) { alert('Could not save: ' + e.message); }
+    $('#a-title').innerHTML = `${esc(acctName(a))}${a.mask ? ' ••' + esc(a.mask) : ''}`;
+    document.title = `${acctName(a)} · Finances`;
+  } catch (e) { toastError('Could not save', e); }
 }
 $('#a-head').addEventListener('click', e => {
   if (e.target.id === 'a-save') saveAccountName();
@@ -1628,11 +2022,8 @@ $('#a-head').addEventListener('keydown', e => { if (e.target.id === 'a-name' && 
 let recData = null, recShowHidden = false;
 const recOpen = new Set();
 async function loadRecurring() {
-  const [rec] = await Promise.all([
-    api(BASE + '/recurring'),
-    cards.length ? null : api(BASE + '/cards').then(cs => { cards = cs.map(normalizeCard); }),
-    acctData.items.length ? null : loadAccounts(),
-  ]);
+  skeleton('#rec-stats', 'stats');
+  const [rec] = await Promise.all([cached(BASE + '/recurring'), fetchCards(), loadAccounts()]);
   recData = rec;
   setSynced();
   renderRecurring();
@@ -1675,7 +2066,7 @@ function renderRecurring() {
     const when = r.status === 'stopped' ? `<span class="muted">Expected ${fmtDate(r.next_date)}</span>`
       : `${fmtDate(r.next_date)} <span class="badge ${d <= 3 ? 'soon' : ''}" ${d < 0 ? 'title="Expected by now but not charged yet"' : ''}>${d < 0 ? 'Not charged yet' : d === 0 ? 'Today' : d === 1 ? 'Tomorrow' : 'In ' + d + ' days'}</span>`;
     const max = Math.max(...r.history.map(h => h.amount));
-    return `<tr class="rec-row" data-key="${esc(r.key)}">
+    return `<tr class="rec-row" data-key="${esc(r.key)}" tabindex="0" aria-expanded="${recOpen.has(r.key)}" aria-label="${esc(r.merchant)}, show history">
       <td><div class="rec-merchant">${esc(r.merchant)}${r.price_change ? ` <span class="badge ${r.price_change > 0 ? 'up' : 'down'}">${r.price_change > 0 ? '▲' : '▼'} ${money(Math.abs(r.price_change))}</span>` : ''}</div>
         <div class="rec-sub">${esc(r.cadence)}${r.category ? ' · ' + esc(titleCase(r.category)) : ''}</div></td>
       <td class="hide-sm"><div>${esc(a.name)}${a.mask ? ' <span class="muted">••' + esc(a.mask) + '</span>' : ''}${a.tagged ? tagBadge(a.tagged) : ''}</div><div class="rec-sub">${esc(a.inst || '')}</div></td>
@@ -1697,7 +2088,7 @@ function renderRecurring() {
       ${recShowHidden ? section('Hidden', hidden) : ''}
     </tbody></table></div>
     <div class="foot">${hidden.length ? `${hidden.length} hidden <button data-rec-hidden style="padding:2px 10px;font-size:13px;margin-left:6px">${recShowHidden ? 'Hide list' : 'Show'}</button> · ` : ''}
-      Click a row for its history. × hides anything that isn't really a recurring charge.</div>`
+      Select a row for its price history. × hides anything that isn't really a recurring charge.</div>`
     : `<div class="empty"><p><strong>No recurring charges found yet.</strong></p><p class="muted">They appear once a charge has repeated at a steady interval.</p></div>`;
 }
 $('#rec-panel').addEventListener('click', async e => {
@@ -1705,16 +2096,31 @@ $('#rec-panel').addEventListener('click', async e => {
   if (hb) {
     e.stopPropagation();
     const r = recData.items.find(x => x.key === hb.dataset.hide);
+    const setHidden = async (hidden, btn) => {
+      await runButton(btn, () => api(BASE + '/recurring-pref', { method: 'POST', body: JSON.stringify({ key: r.key, hidden }) }), { done: null });
+      r.hidden = hidden; renderRecurring();
+    };
     try {
-      await runButton(hb, () => api(BASE + '/recurring-pref', { method: 'POST', body: JSON.stringify({ key: r.key, hidden: !r.hidden }) }), { done: null });
-      r.hidden = !r.hidden; renderRecurring();
-    } catch (err) { alert('Could not save: ' + err.message); }
+      const hiding = !r.hidden;
+      await setHidden(hiding, hb);
+      toast(hiding ? `Hid ${r.merchant}` : `${r.merchant} is back in the list`, hiding ? {
+        actionLabel: 'Undo', onAction: () => setHidden(false).catch(err => toastError('Could not undo', err)) } : {});
+    } catch (err) { toastError('Could not save', err); }
     return;
   }
   if (e.target.closest('[data-rec-hidden]')) { recShowHidden = !recShowHidden; return renderRecurring(); }
   if (e.target.closest('a')) return;
   const tr = e.target.closest('tr.rec-row');
-  if (tr) { recOpen.has(tr.dataset.key) ? recOpen.delete(tr.dataset.key) : recOpen.add(tr.dataset.key); renderRecurring(); }
+  if (tr) toggleRec(tr.dataset.key);
+});
+function toggleRec(key) {
+  recOpen.has(key) ? recOpen.delete(key) : recOpen.add(key);
+  renderRecurring();
+  document.querySelector(`tr.rec-row[data-key="${CSS.escape(key)}"]`)?.focus();
+}
+$('#rec-panel').addEventListener('keydown', e => {
+  const tr = e.target.closest('tr.rec-row');
+  if (tr && e.target === tr && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); toggleRec(tr.dataset.key); }
 });
 
 // ---------- alerts (ntfy) ----------
@@ -1722,7 +2128,7 @@ const randomTopic = () => 'finances-' + [...crypto.getRandomValues(new Uint8Arra
 async function openAlerts(btn) {
   let a;
   try { await runButton(btn, async () => { a = (await api(BASE + '/settings')).alerts; }, { done: null }); }
-  catch (e) { return alert('Could not load alert settings: ' + e.message); }
+  catch (e) { return toastError('Could not load alert settings', e); }
   const topic = a.ntfy_topic || randomTopic();
   const w = modal(`<h3>Push alerts</h3>
     <p class="note" style="margin:0">Alerts arrive through <strong>ntfy</strong>. Install the ntfy app on your phone, tap <strong>+</strong>,
@@ -1750,6 +2156,21 @@ async function openAlerts(btn) {
     <div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap">
       <button data-close>Close</button><button id="al-test">Send test</button><button class="primary" id="al-save">Save</button></div>`);
   w.querySelector('.modal').classList.add('wide');
+  // number fields follow their checkbox; every rule follows the master switch
+  const deps = [['#al-due', '#al-due-days'], ['#al-large', '#al-large-amt'], ['#al-util', '#al-util-pct']];
+  const syncDeps = () => {
+    const on = w.querySelector('#al-enabled').checked;
+    w.querySelectorAll('.opt input').forEach(i => { i.disabled = !on; });
+    if (on) for (const [cb, num] of deps) w.querySelector(num).disabled = !w.querySelector(cb).checked;
+  };
+  w.addEventListener('change', syncDeps); syncDeps();
+  const checkNum = (sel, lo, hi, what) => {
+    const el = w.querySelector(sel), v = Number(el.value);
+    if (el.disabled || (Number.isFinite(v) && v >= lo && v <= hi && el.value !== '')) return null;
+    el.focus(); return `${what} must be between ${lo} and ${hi}.`;
+  };
+  const validate = () => checkNum('#al-due-days', 0, 14, 'Days before due') || checkNum('#al-large-amt', 1, 1e6, 'Charge amount')
+    || checkNum('#al-util-pct', 1, 100, 'Utilization') || (w.querySelector('#al-topic').value.trim().length < 6 ? 'Topic must be at least 6 characters.' : null);
   const val = () => ({
     enabled: w.querySelector('#al-enabled').checked, enabled_at: a.enabled ? a.enabled_at : null,
     ntfy_topic: w.querySelector('#al-topic').value.trim(), ntfy_server: w.querySelector('#al-server').value.trim(),
@@ -1760,6 +2181,8 @@ async function openAlerts(btn) {
     reconnect_enabled: w.querySelector('#al-reconnect').checked,
   });
   const save = async () => {
+    const problem = validate();
+    if (problem) throw new Error(problem);
     const res = await api(BASE + '/settings', { method: 'POST', body: JSON.stringify(val()) });
     if (res.error) throw new Error(res.error);
     a = res.alerts; updateAlertsBtn(a);
@@ -1769,7 +2192,7 @@ async function openAlerts(btn) {
     catch { w.querySelector('#al-topic').select(); }
   });
   w.querySelector('#al-save').addEventListener('click', async e => {
-    try { await runButton(e.currentTarget, save, { done: 'Saved' }); } catch (err) { alert('Could not save: ' + err.message); }
+    try { await runButton(e.currentTarget, save, { done: 'Saved' }); } catch (err) { toastError('Could not save', err); }
   });
   w.querySelector('#al-test').addEventListener('click', async e => {
     try {
@@ -1778,7 +2201,7 @@ async function openAlerts(btn) {
         const r = await api(BASE + '/test-alert', { method: 'POST', body: '{}' });
         if (r.error) throw new Error(r.error);
       }, { done: 'Sent' });
-    } catch (err) { alert('Test failed: ' + err.message); }
+    } catch (err) { toastError('Test failed', err); }
   });
 }
 function updateAlertsBtn(a) {
@@ -1790,8 +2213,9 @@ function updateAlertsBtn(a) {
 $('#alerts-btn').addEventListener('click', e => openAlerts(e.currentTarget));
 
 // ---------- routing ----------
-const TABS = ['overview', 'cards', 'cash', 'investments', 'recurring'];
-const VIEW_SECTION = { overview: '#v-overview', cards: '#list', cash: '#v-cash', investments: '#v-inv', recurring: '#v-rec', card: '#detail', account: '#acct' };
+const TABS = ['overview', 'cards', 'cash', 'investments', 'recurring', 'benefits'];
+const TAB_TITLE = { overview: 'Overview', cards: 'Cards', cash: 'Cash', investments: 'Investments', recurring: 'Recurring', benefits: 'Benefits' };
+const VIEW_SECTION = { overview: '#v-overview', cards: '#list', cash: '#v-cash', investments: '#v-inv', recurring: '#v-rec', benefits: '#v-benefits', card: '#detail', account: '#acct' };
 function parseHash() {
   const h = location.hash.slice(1);
   let m;
@@ -1804,24 +2228,65 @@ function setActiveTab(tab) {
     if (a.dataset.tab === tab) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
   });
 }
-async function renderView(r, { scroll = false } = {}) {
+function whenBenefitsReady() {
+  return window.BenefitsTab ? Promise.resolve() : new Promise(res => {
+    const t = setInterval(() => { if (window.BenefitsTab) { clearInterval(t); res(); } }, 50);
+  });
+}
+async function renderView(r) {
   if (r.view === 'overview') await loadOverview();
-  else if (r.view === 'cards') { await loadCards(); if (!acctData.items.length) await loadAccounts(); else setSynced(); }
+  else if (r.view === 'cards') await Promise.all([loadCards(), loadAccounts()]);
   else if (r.view === 'cash') await loadCash();
   else if (r.view === 'investments') await loadInvestments();
   else if (r.view === 'recurring') await loadRecurring();
-  else if (r.view === 'card') { $('#search').value = ''; await loadDetail(r.id); }
-  else if (r.view === 'account') { $('#a-search').value = ''; await loadAccountDetail(r.id); }
-  if (scroll) window.scrollTo(0, 0);
+  else if (r.view === 'benefits') { await whenBenefitsReady(); await Promise.all([BenefitsTab.show(), loadAccounts()]); }
+  else if (r.view === 'card') { await loadDetail(r.id, { keepView: r.sameView }); }
+  else if (r.view === 'account') { await loadAccountDetail(r.id, r.sameView); }
+}
+// Scroll position per list view, restored when coming back to it (e.g. back from a card).
+const scrollMemo = {};
+let currentHash = null, navCount = 0, firstRoute = true;
+function showViewError(sel, e, retry) {
+  const sec = $(sel);
+  sec.querySelector(':scope > .view-error')?.remove();
+  const box = document.createElement('div');
+  box.className = 'view-error'; box.setAttribute('role', 'alert');
+  box.innerHTML = `<span>${navigator.onLine ? "Couldn't load this page" : "You're offline"}: ${esc(e.message)}</span><button>Try again</button>`;
+  box.querySelector('button').addEventListener('click', () => { box.remove(); invalidate(); retry(); });
+  const head = sec.querySelector(':scope > .view-head, :scope > .detail-head');
+  head ? head.after(box) : sec.prepend(box);
 }
 async function route() {
   const r = parseHash();
+  const hash = location.hash || '#overview';
+  if (currentHash && currentHash !== hash) { scrollMemo[currentHash] = scrollY; navCount++; }
+  r.sameView = currentHash === hash;
+  currentHash = hash;
   for (const [v, sel] of Object.entries(VIEW_SECTION)) $(sel).style.display = v === r.view ? 'block' : 'none';
   setActiveTab(r.view === 'card' ? 'cards' : r.view === 'account' ? null : r.view);
-  try { await renderView(r, { scroll: r.view === 'card' || r.view === 'account' }); }
-  catch (e) { alert('Load failed: ' + e.message); }
+  if (TAB_TITLE[r.view]) document.title = `${TAB_TITLE[r.view]} · Finances`;
+  const sel = VIEW_SECTION[r.view];
+  $(sel).querySelector(':scope > .view-error')?.remove();
+  const isDetail = r.view === 'card' || r.view === 'account';
+  if (!r.sameView) window.scrollTo(0, isDetail ? 0 : (scrollMemo[hash] || 0));
+  try {
+    await renderView(r);
+    if (!isDetail && !r.sameView && scrollMemo[hash]) window.scrollTo(0, scrollMemo[hash]);
+  } catch (e) {
+    if (location.hash === hash || (!location.hash && hash === '#overview')) showViewError(sel, e, route);
+  }
+  // move focus to the new page's heading for keyboard and screen-reader users (not on first load)
+  if (!firstRoute && !r.sameView) $(sel).querySelector('h2[tabindex]')?.focus({ preventScroll: true });
+  firstRoute = false;
 }
 window.addEventListener('hashchange', route);
+// Back buttons return to where you came from (keeping scroll) when that was inside the dashboard.
+function goBack(fallback) { if (navCount > 0 && history.length > 1) history.back(); else location.hash = fallback; }
+// Tapping the tab you're already on scrolls to the top, as in native tab bars.
+document.querySelector('.tabs').addEventListener('click', e => {
+  const a = e.target.closest('a[data-tab]');
+  if (a && a.getAttribute('aria-current') === 'page' && location.hash === '#' + a.dataset.tab) { e.preventDefault(); window.scrollTo({ top: 0, behavior: 'smooth' }); }
+});
 
 // ---------- background sync ----------
 // n8n replies as soon as a sync starts (a full sync with several banks can take minutes, longer than an
@@ -1831,9 +2296,10 @@ async function waitForSync(startedAt, { itemId = null, timeoutMs = 6 * 60 * 1000
   const start = Date.parse(startedAt) || (Date.now() - 5000);
   while (Date.now() - t0 < timeoutMs) {
     await new Promise(r => setTimeout(r, 4000));
+    invalidate();
     await loadAccounts();
     const r = parseHash();
-    if (TABS.includes(r.view)) await renderView(r).catch(() => {});   // new accounts appear as they land
+    if (TABS.includes(r.view) && r.view !== 'benefits') await renderView(r).catch(() => {});   // new accounts appear as they land
     $('#synced').textContent = `Syncing… ${Math.round((Date.now() - t0) / 1000)}s`;
     const items = acctData.items;
     const pending = items.filter(i => !(Date.parse(i.last_attempt || 0) >= start));
@@ -1852,19 +2318,36 @@ async function runSync(startRequest, opts = {}) {
   try {
     const res = await startRequest();
     const { failed } = await waitForSync(res.started_at, { itemId: res.item_id, ...opts });
+    invalidate();
     await route();
     setBusy(btn, false);
-    flashButton(btn, !failed.length, failed.length ? `${failed.length} connection${failed.length > 1 ? 's' : ''} need attention` : 'Synced');
+    flashButton(btn, !failed.length, failed.length ? 'Check' : 'Synced');
+    if (failed.length) toast(`Synced, but ${failed.map(f => f.institution_name).join(', ')} need${failed.length === 1 ? 's' : ''} attention. See Overview.`, { type: 'error', actionLabel: 'Overview', onAction: () => { location.hash = 'overview'; } });
   } catch (err) {
     setBusy(btn, false);
+    invalidate();
     await route().catch(() => {});
     flashButton(btn, false, err.timeout ? 'Still syncing' : 'Failed');
-    if (!err.timeout) alert('Sync failed: ' + err.message);
+    if (err.timeout) toast('Sync is still running on the server. New balances will show on the next refresh.');
+    else toastError('Sync failed', err);
   }
 }
 
 // ---------- Plaid Link ----------
-function startLink(token, receivedRedirectUri) {
+// The Link script loads on demand: it used to block first paint on every visit for a flow used rarely.
+let plaidLoad = null;
+function loadPlaid() {
+  return plaidLoad ||= new Promise((resolve, reject) => {
+    if (window.Plaid) return resolve();
+    const s = document.createElement('script');
+    s.src = 'https://cdn.plaid.com/link/v2/stable/link-initialize.js';
+    s.onload = () => resolve();
+    s.onerror = () => { plaidLoad = null; reject(new Error('Could not load Plaid Link')); };
+    document.head.appendChild(s);
+  });
+}
+async function startLink(token, receivedRedirectUri) {
+  await loadPlaid();
   const handler = Plaid.create({
     token,
     ...(receivedRedirectUri ? { receivedRedirectUri } : {}),
@@ -1889,17 +2372,39 @@ async function openLink({ itemId, kind, addAccounts } = {}, btn) {
       const body = itemId ? { item_id: itemId, ...(addAccounts ? { add_accounts: true } : {}) } : { kind: kind || 'cards' };
       const { link_token } = await api(BASE + '/link-token', { method: 'POST', body: JSON.stringify(body) });
       localStorage.setItem('link', JSON.stringify({ token: link_token, mode: itemId ? 'update' : 'new', kind: kind || 'cards', returnHash: location.hash }));
-      startLink(link_token);
+      await startLink(link_token);
     }, { done: null });
-  } catch (e) { alert('Could not start Plaid Link: ' + e.message); }
+  } catch (e) { toastError('Could not start Plaid Link', e); }
 }
 function modal(html) {
+  const opener = document.activeElement;
   const wrap = document.createElement('div');
   wrap.className = 'modal-wrap';
-  wrap.innerHTML = `<div class="modal" role="dialog" aria-modal="true">${html}</div>`;
-  wrap.addEventListener('click', e => { if (e.target === wrap || e.target.closest('[data-close]')) wrap.remove(); });
-  document.addEventListener('keydown', function esc_(e) { if (e.key === 'Escape') { wrap.remove(); document.removeEventListener('keydown', esc_); } });
+  wrap.innerHTML = `<div class="modal" role="dialog" aria-modal="true" tabindex="-1">${html}</div>`;
+  const dlg = wrap.querySelector('.modal');
+  const h = dlg.querySelector('h3');
+  if (h) { h.id ||= 'dlg-' + Math.random().toString(36).slice(2); dlg.setAttribute('aria-labelledby', h.id); }
+  const focusables = () => [...dlg.querySelectorAll('button, [href], input:not([type=hidden]):not(:disabled), select, textarea, summary, [tabindex]:not([tabindex="-1"])')].filter(el => el.offsetParent !== null);
+  const close = () => { wrap.remove(); document.removeEventListener('keydown', onKey, true); document.body.style.overflow = ''; opener?.focus?.({ preventScroll: true }); };
+  const onKey = e => {
+    if (!wrap.isConnected) return document.removeEventListener('keydown', onKey, true);
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); }
+    if (e.key === 'Tab') {
+      const f = focusables(); if (!f.length) return;
+      const first = f[0], last = f[f.length - 1];
+      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+    }
+  };
+  wrap.addEventListener('click', e => { if (e.target === wrap || e.target.closest('[data-close]')) close(); });
+  document.addEventListener('keydown', onKey, true);
   document.body.appendChild(wrap);
+  document.body.style.overflow = 'hidden';
+  wrap.close = close;
+  // on phones, focusing a text field would pop the keyboard over the sheet; focus the dialog instead
+  const firstField = matchMedia('(pointer: coarse)').matches ? dlg
+    : dlg.querySelector('input:not([type=checkbox]):not(:disabled), .choice, .primary') || dlg;
+  firstField.focus({ preventScroll: true });
   return wrap;
 }
 const ADD_ACCOUNTS_NOTE = `In the bank's window, <strong>keep your credit cards checked</strong> and also check the accounts you want to add.
@@ -1909,7 +2414,7 @@ function confirmAddAccounts(itemId, btn) {
   const w = modal(`<h3>Add accounts from ${esc(it?.institution_name || 'this bank')}</h3>
     <p class="note" style="margin:0">${ADD_ACCOUNTS_NOTE}</p>
     <div style="display:flex;gap:8px;justify-content:flex-end"><button data-close>Cancel</button><button class="primary" id="m-go">Continue</button></div>`);
-  w.querySelector('#m-go').addEventListener('click', e => { w.remove(); openLink({ itemId, addAccounts: true }, btn); });
+  w.querySelector('#m-go').addEventListener('click', e => { w.close(); openLink({ itemId, addAccounts: true }, btn); });
 }
 async function chooseBank(btn) {
   if (!acctData.items.length) await loadAccounts().catch(() => {});
@@ -1925,8 +2430,8 @@ async function chooseBank(btn) {
     <div style="display:flex;justify-content:flex-end"><button data-close>Cancel</button></div>`);
   w.addEventListener('click', e => {
     const pick = e.target.closest('[data-item]');
-    if (pick) { w.remove(); openLink({ itemId: pick.dataset.item, addAccounts: true }, btn); }
-    if (e.target.closest('[data-new]')) { w.remove(); openLink({ kind: 'cash' }, btn); }
+    if (pick) { w.close(); openLink({ itemId: pick.dataset.item, addAccounts: true }, btn); }
+    if (e.target.closest('[data-new]')) { w.close(); openLink({ kind: 'cash' }, btn); }
   });
 }
 $('#link').addEventListener('click', e => openLink({ kind: 'cards' }, e.currentTarget));
@@ -1938,11 +2443,74 @@ $('#refresh').addEventListener('click', () => runSync(() => api(BASE + '/refresh
 // Resume Link after an OAuth bank redirect
 if (new URLSearchParams(location.search).has('oauth_state_id')) {
   const saved = JSON.parse(localStorage.getItem('link') || '{}');
-  if (saved.token) startLink(saved.token, location.href);
+  if (saved.token) startLink(saved.token, location.href).catch(e => toastError('Could not resume Plaid Link', e));
 }
-$('#account-btn').addEventListener('click', signOut);
+// ---------- account menu ----------
+const menu = $('#account-menu'), menuBtn = $('#account-btn');
+function setMenu(open) {
+  menu.hidden = !open; menuBtn.setAttribute('aria-expanded', String(open));
+  if (open) menu.querySelector('button')?.focus();
+}
+menuBtn.addEventListener('click', e => { e.stopPropagation(); setMenu(menu.hidden); });
+document.addEventListener('click', e => { if (!menu.hidden && !e.target.closest('.menu-wrap')) setMenu(false); });
+menu.addEventListener('keydown', e => {
+  const items = [...menu.querySelectorAll('button')].filter(b => b.offsetParent !== null);
+  const i = items.indexOf(document.activeElement);
+  if (e.key === 'Escape') { setMenu(false); menuBtn.focus(); }
+  if (e.key === 'ArrowDown') { e.preventDefault(); items[(i + 1) % items.length].focus(); }
+  if (e.key === 'ArrowUp') { e.preventDefault(); items[(i - 1 + items.length) % items.length].focus(); }
+});
+$('#menu-signout').addEventListener('click', () => {
+  setMenu(false);
+  const w = modal(`<h3>Sign out?</h3><p class="note" style="margin:0">You'll need to sign in with Google again on this device.</p>
+    <div style="display:flex;gap:8px;justify-content:flex-end"><button data-close>Cancel</button><button class="primary" id="so-go">Sign out</button></div>`);
+  w.querySelector('#so-go').addEventListener('click', signOut);
+});
+$('#menu-alerts').addEventListener('click', () => { setMenu(false); openAlerts($('#alerts-btn')); });
+$('#menu-keys').addEventListener('click', () => { setMenu(false); showShortcuts(); });
+$('#menu-privacy').addEventListener('click', () => { setMenu(false); setPrivacy(!privacy); });
+
+// ---------- privacy mode: blur every amount (for using the dashboard in public or screen sharing) ----------
+let privacy = (() => { try { return localStorage.getItem('privacyMode') === '1'; } catch { return false; } })();
+function setPrivacy(on) {
+  privacy = on;
+  document.body.classList.toggle('privacy', on);
+  $('#privacy-btn').setAttribute('aria-pressed', String(on));
+  $('#privacy-btn').setAttribute('aria-label', on ? 'Show balances' : 'Hide balances');
+  $('#privacy-btn').title = on ? 'Show balances (H)' : 'Hide balances (H)';
+  $('#privacy-btn .lbl').textContent = on ? 'Show' : 'Hide';
+  $('#menu-privacy').setAttribute('aria-checked', String(on));
+  $('#menu-privacy span').textContent = on ? 'Show balances' : 'Hide balances';
+  try { localStorage.setItem('privacyMode', on ? '1' : '0'); } catch {}
+}
+$('#privacy-btn').addEventListener('click', () => setPrivacy(!privacy));
+setPrivacy(privacy);
+
+// ---------- keyboard shortcuts ----------
+function showShortcuts() {
+  modal(`<h3>Keyboard shortcuts</h3><dl class="kbd-list">
+    <dt><kbd>1</kbd>–<kbd>6</kbd></dt><dd>Overview, Cards, Cash, Investments, Recurring, Benefits</dd>
+    <dt><kbd>/</kbd></dt><dd>Search transactions on a card or account page</dd>
+    <dt><kbd>H</kbd></dt><dd>Hide or show balances</dd>
+    <dt><kbd>R</kbd></dt><dd>Sync all accounts</dd>
+    <dt><kbd>Esc</kbd></dt><dd>Back from a card or account page; close dialogs</dd>
+    <dt><kbd>?</kbd></dt><dd>This list</dd></dl>
+    <div style="display:flex;justify-content:flex-end"><button data-close class="primary">Done</button></div>`);
+}
+document.addEventListener('keydown', e => {
+  if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.target.closest('input, select, textarea, [contenteditable]') || document.querySelector('.modal-wrap, .signin-wrap')) return;
+  const r = parseHash();
+  if (/^[1-6]$/.test(e.key)) { location.hash = TABS[Number(e.key) - 1]; return; }
+  if (e.key === '/' && (r.view === 'card' || r.view === 'account')) { e.preventDefault(); $(r.view === 'card' ? '#search' : '#a-search').focus(); return; }
+  if (e.key === 'h' || e.key === 'H') return setPrivacy(!privacy);
+  if (e.key === 'r' || e.key === 'R') return $('#refresh').click();
+  if (e.key === '?') return showShortcuts();
+  if (e.key === 'Escape' && menu.hidden && (r.view === 'card' || r.view === 'account')) $(r.view === 'card' ? '#back' : '#a-back').click();
+});
+
 updateAccountBtn();
-route().then(() => api(BASE + '/settings')).then(r => updateAlertsBtn(r.alerts)).catch(() => {});
+route().then(() => cached(BASE + '/settings')).then(r => updateAlertsBtn(r.alerts)).catch(() => {});
 </script>
   <script src="/benefits.js" defer></script>
 </body>

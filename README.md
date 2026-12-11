@@ -1,7 +1,26 @@
 # Card Dashboard (web)
 
 Static front end for the "Credit Card Dashboard (Plaid)" n8n workflow on n8n.accel-ar-ate.io.
-The page holds no data or secrets. It calls the `/webhook/cards-api/*` webhooks, which require the
-Card Dashboard Login (Basic auth) and only allow this site's origin via CORS.
+The page holds no data or secrets. It calls the `/webhook/cards-api/*` and `/webhook/benefits-api/*` webhooks,
+which require a Google sign-in session (JWT) and only allow this site's origin via CORS.
 
-Deploy: Vercel, no build step (static `index.html`).
+Deploy: Vercel, no build step (static `index.html` + `benefits.js`).
+
+## Behavior notes
+
+- **Caching:** GET responses are cached in memory only (never written to disk) for 60 seconds and shared
+  while in flight. Any write, Sync, or coming back online clears the cache.
+- **Plaid Link** loads on demand when you link or reconnect, not on page load.
+- **Routing:** one hash router in `index.html` owns every view, including Benefits (`BenefitsTab.show()`).
+- **Privacy mode** (eye button, or `H`) blurs every amount; the choice is remembered per browser.
+
+## Keyboard shortcuts
+
+| Key | Action |
+| --- | --- |
+| `1`–`6` | Overview, Cards, Cash, Investments, Recurring, Benefits |
+| `/` | Search transactions on a card or account page |
+| `H` | Hide or show balances |
+| `R` | Sync all accounts |
+| `Esc` | Back from a card or account page; close dialogs |
+| `?` | Show shortcuts |
