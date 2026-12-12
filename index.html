@@ -93,6 +93,17 @@
   .art.custom { background: none !important; box-shadow: none; border-radius: 0; overflow: visible; }
   .art.custom > :not(.photo) { display: none; }
   .art.custom .photo { object-fit: contain; filter: drop-shadow(0 6px 10px rgba(0,0,0,.28)); }
+  /* Cleaned-up art (/api/card-art): fills the same rounded frame as the generated card, so every card has
+     one shape, corner and shadow. A thin ring keeps light cards from melting into a light page. */
+  .art.has-art > :not(.photo) { display: none; }
+  .art.has-art::after { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+    box-shadow: inset 0 0 0 1px rgba(255,255,255,.16), inset 0 0 0 1px rgba(0,0,0,.08); }
+  /* Art with too few pixels for this size: never enlarged. It becomes a soft backdrop in its own colors
+     and the generated details (logo, number, name) sit on top. */
+  .art.art-soft .photo { filter: blur(10px) saturate(1.2) brightness(.7); transform: scale(1.15); }
+  .art-status { font-size: 13px; margin: 2px 0 6px; }
+  .art-status .ok { color: var(--good); font-weight: 600; } .art-status .warn { color: var(--warn); font-weight: 600; }
+  .art-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 6px; }
   .art .sheen { position: absolute; inset: 0; pointer-events: none;
     background: linear-gradient(115deg, rgba(255,255,255,.30) 0%, rgba(255,255,255,0) 36%),
                 radial-gradient(140% 100% at 100% 100%, rgba(0,0,0,.38), transparent 62%); }
@@ -829,10 +840,49 @@ function payLink(c, { text = 'Pay', urgent = payUrgent(c) } = {}) {
 // so a name the user saves (display_name) wins. Trademark marks are stripped from Plaid's fallback.
 const cleanIssuerName = v => String(v || '').replace(/[®™℠]/g, '').replace(/([a-z])SM\b/g, '$1').replace(/\s{2,}/g, ' ').trim();
 const displayName = c => (c.display_name || '').trim() || cleanIssuerName(c.official_name) || cleanIssuerName(c.name) || 'Credit card';
-// Uploaded images are stored as data URLs on the card record; links must be https.
+// Card art cleaned up by /api/card-art lives in Vercel Blob as card-art/<id>/w<width>.webp, with a 480 px
+// copy beside it whenever the largest is wider than that. The width in the path says how big it can be shown.
+const ART_RE = /^https:\/\/[a-z0-9]+\.public\.blob\.vercel-storage\.com\/card-art\/[a-f0-9]{24}\/w(\d+)\.webp$/;
+const ART_SMALL = 480;      // stored small size
+const ART_HI_RES = 680;     // large card view: 340 CSS px at 2x
+const ART_LIST = 352;       // list and stack views: 176 CSS px at 2x
+function artInfo(c) {
+  const m = String(c.image_url || '').match(ART_RE);
+  if (!m) return null;
+  const width = Number(m[1]);
+  return { url: c.image_url, width, small: width > ART_SMALL ? c.image_url.replace(/w\d+\.webp$/, `w${ART_SMALL}.webp`) : null };
+}
+// Older images saved before the clean-up step: a data URL on the card record, or a hotlinked https URL.
 const UPLOAD_RE = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+=*$/;
-const imageSrc = c => UPLOAD_RE.test(c.image_data || '') ? c.image_data
+const legacyImage = c => artInfo(c) ? '' : UPLOAD_RE.test(c.image_data || '') ? c.image_data
   : (/^https:\/\//i.test(c.image_url || '') ? c.image_url : '');
+const imageSrc = c => artInfo(c)?.url || legacyImage(c);
+// The link field shows only an old hotlinked URL; cleaned-up art and uploads have no link worth editing.
+const urlFieldValue = c => artInfo(c) || c.image_data ? '' : (c.image_url || '');
+// Where the issuer publishes large product art, for the "Find large art" search. Co-brands match first.
+const ART_SITES = [
+  [/amazon/i, 'amazon.com'],
+  [/american express|\bamex\b/i, 'americanexpress.com'], [/\bchase\b|sapphire|freedom|\bink\b/i, 'chase.com'],
+  [/u\.?\s?s\.? bank|\busbank\b/i, 'usbank.com'], [/capital one|venture|savor|quicksilver/i, 'capitalone.com'],
+  [/\bciti/i, 'citi.com'], [/discover/i, 'discover.com'], [/bank of america/i, 'bankofamerica.com'],
+  [/wells fargo/i, 'wellsfargo.com'], [/barclay/i, 'cards.barclaycardus.com'], [/apple card/i, 'apple.com'],
+];
+function artSearchLink(c) {
+  const name = displayName(c);
+  const hit = ART_SITES.find(([re]) => re.test(`${name} ${c.official_name || ''} ${c.institution_name || ''}`));
+  const site = hit?.[1] || null;
+  const q = `${site ? `site:${site} ` : ''}${name}${/card$/i.test(name) ? '' : ' card'}`;
+  return `<a class="pay-link" href="https://www.google.com/search?tbm=isch&tbs=isz:l&q=${encodeURIComponent(q)}" target="_blank" rel="noopener noreferrer"
+    title="Large images of this card${site ? ` on ${site}` : ''} (opens a new tab)">Find large art${site ? ` on ${esc(site)}` : ''}<span aria-hidden="true">↗</span></a>`;
+}
+function artStatus(c) {
+  const art = artInfo(c);
+  if (art && art.width >= ART_HI_RES) return `<span class="ok">Cleaned up</span> · ${art.width} px wide, sharp at every size.`;
+  if (art) return `<span class="warn">Low resolution</span> · ${art.width} px wide. Lists show it as is; the large view shows it softened
+    behind the card details rather than blowing it up. A source at least ${ART_HI_RES} px wide fixes that.`;
+  if (legacyImage(c)) return `<span class="warn">Not cleaned up yet.</span> This image is shown exactly as it was saved, without cropping or sizing.`;
+  return `Using the generated design in ${esc(c.institution_name || 'the issuer')}'s color. Add the card's picture for a closer match.`;
+}
 // Some issuers (e.g. Discover) don't report a limit through Plaid. A limit the user enters
 // (credit_limit_manual) is used for every calculation; Plaid's value is kept for reference.
 function normalizeCard(c) {
@@ -881,22 +931,32 @@ function fallbackColor(seed) {
   for (const ch of String(seed || 'card')) h = (h * 31 + ch.charCodeAt(0)) % 360;
   return `hsl(${h} 42% 30%)`;
 }
-// Card visual: the user's own image if set, otherwise a rendered card in the issuer's color with its Plaid logo.
+// Card visual. Cleaned-up art fills the standard card frame; when this size needs more pixels than the art
+// has, the art turns into a soft backdrop under the generated details instead of being enlarged. Older
+// unprocessed images keep their old look. With no image, a card is drawn in the issuer's color with its Plaid logo.
 function cardArt(c, cls = '') {
   const col = safeColor(c.institution_color) || fallbackColor(c.institution_name);
   const bg = `background:linear-gradient(135deg, ${col} 0%, color-mix(in srgb, ${col} 52%, #000) 100%)`;
   const label = esc(displayName(c));
-  const src = imageSrc(c);
-  const custom = src
-    ? `<img class="photo" src="${esc(src)}" alt="${label}" referrerpolicy="no-referrer" loading="lazy"
-        onerror="this.closest('.art').classList.remove('custom'); this.remove()">`
-    : '';
+  const art = artInfo(c);
+  const big = /\bbig\b/.test(cls);
+  const fallback = `onerror="this.closest('.art').classList.remove('custom','has-art','art-soft'); this.remove()"`;
+  let custom = '', mode = '';
+  if (art) {
+    mode = art.width >= (big ? ART_HI_RES : ART_LIST) ? ' has-art' : ' art-soft';
+    const srcset = (art.small ? `${art.small} ${ART_SMALL}w, ` : '') + `${art.url} ${art.width}w`;
+    custom = `<img class="photo" src="${esc(art.small || art.url)}" srcset="${esc(srcset)}"
+        sizes="${big ? '(max-width: 640px) 340px, 280px' : '176px'}" alt="" loading="lazy" decoding="async" ${fallback}>`;
+  } else if (legacyImage(c)) {
+    mode = ' custom';
+    custom = `<img class="photo" src="${esc(legacyImage(c))}" alt="${label}" referrerpolicy="no-referrer" loading="lazy" ${fallback}>`;
+  }
   const logo = /^[A-Za-z0-9+/=]{20,}$/.test(c.institution_logo || '')
     ? `<span class="logo-wrap"><img class="logo" src="data:image/png;base64,${c.institution_logo}" alt="${esc(c.institution_name || '')}"></span>`
     : `<span class="issuer">${esc(c.institution_name || '')}</span>`;
   const wave = `<svg class="wave" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
     <path d="M8 6.5a8 8 0 0 1 0 11"/><path d="M12 4a11.5 11.5 0 0 1 0 16"/><path d="M4.5 9a4.5 4.5 0 0 1 0 6"/></svg>`;
-  return `<div class="art ${cls}${custom ? ' custom' : ''}" style="${bg}" role="img" aria-label="${label}">${custom}${logo}<span class="chip"></span>${wave}
+  return `<div class="art ${cls}${mode}" style="${bg}" role="img" aria-label="${label}">${custom}${logo}<span class="chip"></span>${wave}
     <span class="pan">•••• ${esc(c.mask || '')}</span><span class="label">${label}</span><span class="sheen"></span></div>`;
 }
 const cardLabel = c => `${esc(displayName(c))}${c.mask ? ` ••${esc(c.mask)}` : ''}`;
@@ -1343,18 +1403,21 @@ async function loadDetail(id, { keepView = false } = {}) {
       <div class="money-input" style="margin-bottom:14px"><span>$</span>
         <input id="limit-input" type="text" inputmode="decimal" autocomplete="off" placeholder="${c.plaid_limit != null ? Number(c.plaid_limit).toLocaleString('en-US') : 'e.g. 12,000'}"
           value="${c.credit_limit_manual ? Number(c.credit_limit_manual).toLocaleString('en-US') : ''}"></div>
-      <label class="cell-label" for="img-url">Card image</label>
-      <p class="muted" style="font-size:13px;margin:2px 0 6px">Upload a picture of this card, or paste an https link to one.
-        ${c.image_data ? '<strong>Currently using an uploaded image.</strong>' : ''}</p>
+      <label class="cell-label" for="img-url">Card art</label>
+      <p class="muted art-status">${artStatus(c)}</p>
+      <p class="muted" style="font-size:13px;margin:0 0 8px">Best source: the card's page on the issuer's site. Right-click the card picture,
+        choose <em>Copy Image Address</em> and paste it here, or save it and upload the file. It's cropped to the card, squared up and sized automatically.</p>
+      <div class="art-actions">${artSearchLink(c)}
+        ${legacyImage(c) ? '<button id="img-reprocess">Clean up current image</button>' : ''}</div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
-        <input id="img-url" type="url" inputmode="url" placeholder="https://…" value="${esc(c.image_url || '')}" style="flex:1;min-width:200px">
+        <input id="img-url" type="url" inputmode="url" placeholder="https://… image link" value="${esc(urlFieldValue(c))}" style="flex:1;min-width:200px">
         <span class="muted" style="font-size:13px">or</span>
         <label class="btn-like" for="img-file" tabindex="0" role="button">Upload image…</label>
-        <input id="img-file" type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden>
+        <input id="img-file" type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/avif" hidden>
       </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;align-items:center">
         <button id="img-save" class="primary">Save changes</button>
-        ${imageSrc(c) ? '<button id="img-clear">Use generated image</button>' : ''}
+        ${imageSrc(c) ? '<button id="img-clear">Use generated design</button>' : ''}
       </div>
     </div></details>`;
   $('#d-settings').addEventListener('toggle', e => { settingsOpen.card = e.target.open; });
@@ -1443,22 +1506,32 @@ $('#tx-foot').addEventListener('click', e => {
 });
 let searchTimer;
 $('#search').addEventListener('input', () => { clearTimeout(searchTimer); searchTimer = setTimeout(() => { if (!detail) return; txView.card.limit = TX_PAGE; renderTx(); }, 120); });
-// image_action: keep (name only) | url (set/replace link) | upload (store file) | clear (back to generated)
-async function saveCard(image_action, extra = {}, btnId = 'img-save', doneText = 'Saved') {
+// image_action: keep (name and limit only) | url (point at an image) | clear (back to the generated design).
+// prepare (optional) runs first inside the busy state, sends a picture through /api/card-art and returns the
+// stored art, which is then saved as the card's image_url. Art it replaces is deleted from storage afterwards.
+async function saveCard(image_action, extra = {}, btnId = 'img-save', doneText = 'Saved', prepare = null) {
   const btn = $('#' + btnId);
   if (btn?.classList.contains('is-busy')) return;
   setBusy(btn, true);
   try {
     const display_name = $('#nm-input').value.trim();
+    const oldArt = artInfo(detail.card)?.url;
+    let art = null;
+    if (prepare) { art = await prepare(); extra = { ...extra, image_url: art.image_url }; }
     await api(BASE + '/card-image', { method: 'POST', body: JSON.stringify({ account_id: detail.card.account_id, display_name, image_action, ...extra }) });
+    if (oldArt && image_action !== 'keep' && extra.image_url !== oldArt) deleteArt(oldArt);
     await loadDetail(detail.card.account_id, { keepView: true });   // re-renders the form, so confirm on the new button
     flashButton($('#' + btnId) || $('#img-save'), true, doneText);
+    if (art?.low_res) toast(`Saved, but this image is only ${art.width} px wide, so the large card view shows it softened. A source ${ART_HI_RES} px or wider looks sharp everywhere.`, { timeout: 9000 });
   } catch (e) {
     setBusy(btn, false);
     flashButton(btn, false, 'Failed');
     toastError('Could not save', e);
   }
 }
+// The clean-up endpoint is on this site (Vercel), not n8n; it checks the same sign-in.
+const processArt = source => api('/api/card-art', { method: 'POST', body: JSON.stringify({ source }) });
+const deleteArt = url => api('/api/card-art', { method: 'POST', body: JSON.stringify({ delete: [url] }) }).catch(() => {});
 function saveFromForm() {
   // credit limit: sent only when the field changed; empty clears it (back to Plaid's value)
   const raw = $('#limit-input').value.replace(/[$,\s]/g, '');
@@ -1469,15 +1542,26 @@ function saveFromForm() {
   }
   const extra = (limit ?? null) !== (detail.card.credit_limit_manual ?? null) ? { credit_limit_manual: limit } : {};
   const url = $('#img-url').value.trim();
-  const urlChanged = url !== (detail.card.image_url || '');
-  if (urlChanged && url) return saveCard('url', { image_url: url, ...extra });
+  const urlChanged = url !== urlFieldValue(detail.card);
+  if (urlChanged && url) {
+    if (ART_RE.test(url)) return saveCard('url', { image_url: url, ...extra });
+    return saveCard('url', extra, 'img-save', 'Saved', () => processArt({ url }));
+  }
   if (urlChanged && !url && !detail.card.image_data) return saveCard('clear', extra, 'img-save', 'Saved');
   return saveCard('keep', extra);
 }
-// Resize in the browser to card size (keeps transparency) so the stored image stays small.
+// Reads a chosen file as a data URL for /api/card-art. The request limit is 4.5 MB and base64 adds a third,
+// so anything bigger than about 3 MB is shrunk in the browser first, to 2400 px wide (twice what's stored).
 async function imageFileToDataUrl(file) {
-  if (!/^image\//.test(file.type)) throw new Error('Choose an image file (PNG, JPG, WebP or GIF).');
+  if (!/^image\//.test(file.type)) throw new Error('Choose an image file (PNG, JPG, WebP, GIF or AVIF).');
   if (file.size > 15 * 1024 * 1024) throw new Error('That file is over 15 MB.');
+  const asIs = file.size <= 3e6 && /^image\/(png|jpeg|webp|gif|avif)$/.test(file.type);
+  if (asIs) return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(r.result);
+    r.onerror = () => reject(new Error('That file could not be read.'));
+    r.readAsDataURL(file);
+  });
   const objectUrl = URL.createObjectURL(file);
   try {
     const img = await new Promise((resolve, reject) => {
@@ -1486,17 +1570,17 @@ async function imageFileToDataUrl(file) {
       i.onerror = () => reject(new Error('That image could not be read.'));
       i.src = objectUrl;
     });
-    const scale = Math.min(1, 640 / img.naturalWidth);
+    const scale = Math.min(1, 2400 / img.naturalWidth);
     const w = Math.max(1, Math.round(img.naturalWidth * scale)), h = Math.max(1, Math.round(img.naturalHeight * scale));
     const canvas = document.createElement('canvas');
     canvas.width = w; canvas.height = h;
     const ctx = canvas.getContext('2d');
     ctx.imageSmoothingQuality = 'high';
     ctx.drawImage(img, 0, 0, w, h);
-    let data = canvas.toDataURL('image/webp', 0.92);
-    if (!data.startsWith('data:image/webp')) data = canvas.toDataURL('image/png');   // Safari: no WebP encoder
-    if (data.length > 650000) data = canvas.toDataURL('image/jpeg', 0.88);
-    if (data.length > 650000) throw new Error('That image is too detailed to store; try a smaller one.');
+    let data = canvas.toDataURL('image/webp', 0.95);
+    if (!data.startsWith('data:image/webp') || data.length > 4e6) data = canvas.toDataURL('image/png');   // Safari: no WebP encoder
+    if (data.length > 4e6) data = canvas.toDataURL('image/jpeg', 0.92);
+    if (data.length > 4e6) throw new Error('That image is too large to send; try a smaller one.');
     return data;
   } finally { URL.revokeObjectURL(objectUrl); }
 }
@@ -1507,16 +1591,21 @@ $('#d-art').addEventListener('click', e => {
   const tb = e.target.closest('[data-tag]');
   if (tb && tb.getAttribute('aria-checked') !== 'true') saveTag(tb, detail.card);
   if (e.target.id === 'img-clear') saveCard('clear', {}, 'img-clear', 'Reset');
+  if (e.target.id === 'img-reprocess') {
+    const c = detail.card;
+    const source = UPLOAD_RE.test(c.image_data || '') ? { data: c.image_data } : { url: c.image_url };
+    saveCard('url', {}, 'img-reprocess', 'Cleaned up', () => processArt(source));
+  }
 });
 $('#d-art').addEventListener('change', async e => {
   if (e.target.id !== 'img-file' || !e.target.files.length) return;
   const label = $('label[for="img-file"]');
   try {
-    setBusy(label, true);                                   // spinner while the browser resizes the file
-    const image_data = await imageFileToDataUrl(e.target.files[0]);
+    setBusy(label, true);                                   // spinner while the browser reads the file
+    const data = await imageFileToDataUrl(e.target.files[0]);
     setBusy(label, false);
     label.id = label.id || 'img-upload-label';
-    await saveCard('upload', { image_data }, 'img-save', 'Uploaded');
+    await saveCard('url', {}, 'img-save', 'Uploaded', () => processArt({ data }));
   } catch (err) { setBusy(label, false); flashButton(label, false, 'Failed'); toast(err.message, { type: 'error' }); }
   e.target.value = '';
 });
