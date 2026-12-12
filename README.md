@@ -15,6 +15,9 @@ Deploy: Vercel, no build step (static `index.html` + `benefits.js`).
 - **Pay links:** each card, issuer group, upcoming payment and due-soon alert has a "Pay ↗" link to the issuer's
   sign-in page (new tab, `noreferrer`). URLs live in `PAY_SITES` in `index.html`, matched on Plaid's institution name.
   The link fills in when a payment is due within 7 days or overdue.
+- **Connections (Overview):** each Plaid login shows a one-line summary of the cards and accounts it feeds (name + last 4),
+  so two logins at the same bank (e.g. two Amex logins) are easy to tell apart. Click a row or its caret to expand the full
+  list with balances; each entry links to that card or account page. Expanded rows are remembered per browser.
 - **Privacy mode** (eye button, or `H`) blurs every amount; the choice is remembered per browser.
 
 ## Keyboard shortcuts
