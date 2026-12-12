@@ -4,7 +4,29 @@ Static front end for the "Credit Card Dashboard (Plaid)" n8n workflow on n8n.acc
 The page holds no data or secrets. It calls the `/webhook/cards-api/*` and `/webhook/benefits-api/*` webhooks,
 which require a Google sign-in session (JWT) and only allow this site's origin via CORS.
 
-Deploy: Vercel, no build step (static `index.html` + `benefits.js`).
+Deploy: Vercel, no build step (static `index.html` + `benefits.js`), plus one serverless function,
+`api/card-art.js`, for card images.
+
+## Card art
+
+Card pictures go through `POST /api/card-art` (Vercel function, `sharp`) before they're saved:
+
+- **Sources:** an image link (downloaded server-side, https only, private addresses refused, 15 MB cap) or an
+  uploaded file (sent as a data URL; files over ~3 MB are shrunk to 2400 px in the browser first).
+- **Clean-up:** finds the card (transparent background, or a solid background with the shadow snapped off at the
+  card's sharp edge), crops to it, turns vertical cards sideways, squares it to the ISO 1.586 ratio, and exports
+  WebP at 1200 px and 480 px. It **never upscales**: the largest size is capped at the source width. Below 240 px
+  it's refused.
+- **Storage:** Vercel Blob (public store) at `card-art/<random 24 hex>/w<width>.webp`. The card record keeps
+  only `image_url`; the front end reads the width from the path and derives the 480 px copy. Replaced art is
+  deleted. Auth: the function forwards the session token to n8n (`GET /cards-api/settings`), so it holds no JWT secret.
+- **Display:** art fills the same rounded frame as the generated card. Where a view needs more pixels than the art
+  has (list views 352 px, large view 680 px), the art becomes a blurred backdrop under the generated logo, number
+  and name instead of being enlarged. Card settings shows the art's status, a "Find large art on <issuer site>"
+  image search, and "Clean up current image" for anything saved before this existed.
+
+**Setup (once):** Vercel project → Storage → create a **Blob** store with **public** access and connect it to this
+project (adds `BLOB_READ_WRITE_TOKEN`), then redeploy. Until then the function answers 503 with that instruction.
 
 ## Behavior notes
 

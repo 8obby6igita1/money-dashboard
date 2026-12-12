@@ -1,7 +1,6 @@
 {
   "framework": null,
   "buildCommand": "",
-  "installCommand": "",
   "outputDirectory": ".",
   "headers": [
     {
@@ -32,6 +31,34 @@
           "value": "camera=(), microphone=(), geolocation=(), usb=(), browsing-topics=()"
         }
       ]
+    }
+  ],
+  "functions": {
+    "api/card-art.js": {
+      "memory": 1024,
+      "maxDuration": 30
+    }
+  },
+  "redirects": [
+    {
+      "source": "/node_modules/:path*",
+      "destination": "/",
+      "permanent": false
+    },
+    {
+      "source": "/package.json",
+      "destination": "/",
+      "permanent": false
+    },
+    {
+      "source": "/package-lock.json",
+      "destination": "/",
+      "permanent": false
+    },
+    {
+      "source": "/api/_lib/:path*",
+      "destination": "/",
+      "permanent": false
     }
   ]
 }
