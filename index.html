@@ -208,10 +208,19 @@
   .conn .conn-sum { font-size: 12.5px; color: var(--muted); margin-top: 2px; }
   .conn tr.conn-detail > td { padding-top: 0; }
   .conn .conn-accts { list-style: none; margin: 0 0 4px 26px; padding: 0; display: flex; flex-direction: column; gap: 2px; border-left: 2px solid var(--line); }
-  .conn .conn-accts li a { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 5px 10px;
+  .conn .conn-accts li { display: flex; align-items: center; gap: 6px; }
+  .conn .conn-accts li a { flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 5px 10px;
     border-radius: 8px; color: var(--text); text-decoration: none; font-size: 13.5px; }
   .conn .conn-accts li a:hover, .conn .conn-accts li a:focus-visible { background: color-mix(in srgb, var(--accent) 7%, transparent); outline: none; }
   .conn .conn-accts .k { color: var(--muted); font-size: 12.5px; }
+  button.danger-quiet { padding: 2px 9px; font-size: 12.5px; color: var(--muted); }
+  button.danger-quiet:hover:not(:disabled):not(.is-busy) { color: var(--bad); border-color: var(--bad); }
+  button.danger { background: var(--bad); border-color: var(--bad); color: #fff; }
+  button.danger:hover:not(:disabled):not(.is-busy) { background: color-mix(in srgb, var(--bad) 84%, #000); border-color: var(--bad); }
+  .conn .conn-foot { display: flex; justify-content: flex-end; margin: 6px 0 4px 26px; }
+  .modal .rm-list { margin: 0; padding-left: 18px; font-size: 13.5px; display: grid; gap: 2px; }
+  .modal input.confirm-name { font: inherit; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--text); }
+  .hidden-list td { vertical-align: middle; }
   .panel-title { padding: 12px 14px; border-bottom: 1px solid var(--line); font-weight: 600; display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
   .panel + .panel, .panel + .group-title { margin-top: 16px; }
   .ticker { font-weight: 650; }
@@ -627,6 +636,10 @@
         <thead><tr><th>Institution</th><th class="hide-sm">Type</th><th>Status</th><th class="hide-sm">Last synced</th><th></th></tr></thead>
         <tbody id="ov-conn"></tbody>
       </table></div>
+    </div>
+    <div class="panel" id="ov-hidden" hidden style="margin-top:16px">
+      <div class="panel-title"><span>Hidden accounts</span><span class="muted" style="font-weight:400;font-size:13px">Removed from the dashboard. Syncs skip them until you restore one.</span></div>
+      <div class="scroll-x"><table class="conn hidden-list"><tbody id="ov-hidden-list"></tbody></table></div>
     </div>
   </section>
 
@@ -1570,7 +1583,7 @@ const sum = (list, f) => list.reduce((s, x) => s + (f(x) || 0), 0);
 // ---------- overview ----------
 async function loadOverview() {
   skeleton('#ov-stats', 'stats');
-  await Promise.all([loadAccounts(), fetchCards()]);
+  await Promise.all([loadAccounts(), fetchCards(), loadExcluded()]);
   renderOverview();
 }
 function renderOverview() {
@@ -1597,6 +1610,7 @@ function renderOverview() {
   renderChart(h);
   renderUpcoming(cash);
   renderConnections();
+  renderHidden();
 }
 // What needs action, at the top of the page: overdue or imminent payments, broken connections, stale data.
 function renderAttention() {
@@ -1724,10 +1738,10 @@ function connAccounts(itemId) {
   const seen = new Set(), out = [];
   for (const c of cards.filter(c => c.item_id === itemId)) {
     seen.add(c.account_id);
-    out.push({ name: displayName(c), mask: c.mask, kind: 'Card', bal: c.current_balance, neg: true, tagged: c, href: '#card/' + c.account_id });
+    out.push({ id: c.account_id, card: true, name: displayName(c), mask: c.mask, kind: 'Card', bal: c.current_balance, neg: true, tagged: c, href: '#card/' + c.account_id });
   }
   for (const a of acctData.accounts.filter(a => a.item_id === itemId && !seen.has(a.account_id))) {
-    out.push({ name: acctName(a), mask: a.mask, kind: subtypeLabel(a.subtype) || titleCase(a.type || 'Account'),
+    out.push({ id: a.account_id, name: acctName(a), mask: a.mask, kind: subtypeLabel(a.subtype) || titleCase(a.type || 'Account'),
       bal: a.type === 'loan' ? -a.current_balance : a.current_balance, tagged: a, href: '#account/' + a.account_id });
   }
   return out;
@@ -1751,8 +1765,10 @@ function renderConnections() {
       : i.last_synced ? '<span class="status-ok">Connected</span>' : '<span class="status-wait">Waiting for first sync</span>';
     const detail = `<tr class="conn-detail" id="${detailId}"${open ? '' : ' hidden'}><td colspan="5">${list.length
       ? `<ul class="conn-accts">${list.map(x => `<li><a href="${esc(x.href)}"><span>${esc(x.name)}${x.mask ? ` <span class="muted">••${esc(x.mask)}</span>` : ''}${tagBadge(x.tagged)}
-          <span class="k"> · ${esc(x.kind)}</span></span><span class="num">${x.neg && x.bal ? '−' + money(x.bal) : signed(x.bal)}</span></a></li>`).join('')}</ul>`
-      : '<p class="note" style="margin:0 0 4px 26px">No accounts from this login yet. Use Add accounts to share them.</p>'}</td></tr>`;
+          <span class="k"> · ${esc(x.kind)}</span></span><span class="num">${x.neg && x.bal ? '−' + money(x.bal) : signed(x.bal)}</span></a>
+          <button class="danger-quiet" data-rm-acct="${esc(x.id)}" data-item="${esc(i.item_id)}" title="Remove this account from the dashboard">Remove</button></li>`).join('')}</ul>`
+      : '<p class="note" style="margin:0 0 4px 26px">No accounts from this login yet. Use Add accounts to share them.</p>'}
+      <div class="conn-foot"><button class="danger-quiet" data-rm-item="${esc(i.item_id)}">Remove connection</button></div></td></tr>`;
     return `<tr class="conn-row" data-conn="${esc(i.item_id)}"><td><div class="conn-inst">
         <button class="conn-toggle" data-conn-toggle="${esc(i.item_id)}" aria-expanded="${open}" aria-controls="${detailId}"
           aria-label="Show accounts for this ${esc(i.institution_name || '')} connection">›</button>
@@ -1777,9 +1793,89 @@ $('#ov-conn').addEventListener('click', e => {
   if (add) return confirmAddAccounts(add.dataset.addAccounts, add);
   const rc = e.target.closest('[data-reconnect]');
   if (rc) return openLink({ itemId: rc.dataset.reconnect }, rc);
+  const ra = e.target.closest('[data-rm-acct]');
+  if (ra) return confirmRemoveAccount(ra.dataset.rmAcct, ra.dataset.item, ra);
+  const ri = e.target.closest('[data-rm-item]');
+  if (ri) return confirmRemoveItem(ri.dataset.rmItem, ri);
   if (e.target.closest('a')) return;
   const row = e.target.closest('tr.conn-row');
   if (row) toggleConn(row.dataset.conn);
+});
+
+// ---------- removing a connection or an account ----------
+// Remove account: hides one card or account and deletes its data; syncs skip it until it's restored.
+// Remove connection: revokes the login in Plaid and deletes everything under it. Past net worth history is kept.
+let excluded = [];
+async function loadExcluded(opts) {
+  try { excluded = await cached(BASE + '/excluded', opts); } catch { excluded = []; }
+  return excluded;
+}
+function confirmRemoveAccount(accountId, itemId, btn) {
+  const x = connAccounts(itemId).find(a => a.id === accountId); if (!x) return;
+  const it = acctData.items.find(i => i.item_id === itemId);
+  const w = modal(`<h3>Remove ${esc(connLabel(x))}?</h3>
+    <p class="note" style="margin:0">Its balances and transactions are deleted from the dashboard, and syncs skip it from now on.
+      ${esc(it?.institution_name || 'The connection')} stays connected, so its other accounts keep syncing.</p>
+    <p class="note" style="margin:0">Changed your mind later? Restore it under <strong>Hidden accounts</strong> on this page.</p>
+    <div style="display:flex;gap:8px;justify-content:flex-end"><button data-close>Cancel</button><button class="danger" id="m-go">Remove account</button></div>`);
+  w.querySelector('#m-go').addEventListener('click', async e => {
+    try {
+      await runButton(e.currentTarget, () => api(BASE + '/remove-account', { method: 'POST', body: JSON.stringify({
+        account_id: accountId, item_id: itemId, name: x.name, mask: x.mask || '', institution_name: it?.institution_name || '', kind: x.card ? 'card' : 'account' }) }), { done: null });
+      w.close();
+      toast(`Removed ${connLabel(x)}.`);
+      await route();
+    } catch (err) { toastError('Could not remove the account', err); }
+  });
+}
+function confirmRemoveItem(itemId, btn) {
+  const it = acctData.items.find(i => i.item_id === itemId); if (!it) return;
+  const inst = it.institution_name || 'this connection';
+  const list = connAccounts(itemId);
+  const w = modal(`<h3>Remove this ${esc(inst)} connection?</h3>
+    <p class="note" style="margin:0">This disconnects the login in Plaid and deletes everything the dashboard stored for it:</p>
+    ${list.length ? `<ul class="rm-list">${list.map(x => `<li>${esc(connLabel(x))} <span class="muted">· ${esc(x.kind)}</span></li>`).join('')}</ul>`
+      : '<p class="note" style="margin:0">No accounts are stored for it.</p>'}
+    <p class="note" style="margin:0">Past net worth history stays. <strong>This can't be undone</strong>: bringing it back means linking the login again.</p>
+    <label class="note" for="m-name">Type <strong>${esc(inst)}</strong> to confirm</label>
+    <input id="m-name" class="confirm-name" autocomplete="off" spellcheck="false">
+    <p class="note bad" id="m-err" role="alert" style="margin:0;color:var(--bad)"></p>
+    <div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap"><button data-close>Cancel</button>
+      <button id="m-force" hidden>Remove from dashboard anyway</button><button class="danger" id="m-go" disabled>Remove connection</button></div>`);
+  const go = w.querySelector('#m-go'), force = w.querySelector('#m-force'), errEl = w.querySelector('#m-err');
+  w.querySelector('#m-name').addEventListener('input', e => { go.disabled = e.target.value.trim().toLowerCase() !== inst.toLowerCase(); });
+  const run = async (b, forced) => {
+    errEl.textContent = '';
+    try {
+      const res = await runButton(b, () => api(BASE + '/remove-item', { method: 'POST', body: JSON.stringify({ item_id: itemId, force: forced }) }), { done: null });
+      w.close();
+      connOpen.delete(itemId);
+      toast(`Removed the ${inst} connection${res.plaid === 'forced' ? ' from the dashboard. Plaid may still list it' : ''}.`);
+      await route();
+    } catch (err) {
+      // 409: Plaid refused for a reason other than the login already being gone; offer to clean up anyway.
+      const m = String(err.message || err);
+      errEl.textContent = m.replace(/^HTTP \d+ on [^:]+: /, '');
+      force.hidden = !/^HTTP 409/.test(m);
+    }
+  };
+  go.addEventListener('click', () => run(go, false));
+  force.addEventListener('click', () => run(force, true));
+}
+function renderHidden() {
+  const box = $('#ov-hidden');
+  box.hidden = !excluded.length;
+  $('#ov-hidden-list').innerHTML = excluded.map(x => `<tr><td><strong>${esc(x.name || 'Account')}</strong>${x.mask ? ` <span class="muted">••${esc(x.mask)}</span>` : ''}
+      <div class="conn-sum">${esc(x.institution_name || '')}${x.excluded_at ? ' · removed ' + esc(fmtDate(String(x.excluded_at).slice(0, 10))) : ''}</div></td>
+    <td><div class="actions"><button data-restore="${esc(x.account_id)}">Restore</button></div></td></tr>`).join('');
+}
+$('#ov-hidden-list').addEventListener('click', async e => {
+  const b = e.target.closest('[data-restore]'); if (!b) return;
+  try {
+    await runButton(b, () => api(BASE + '/restore-account', { method: 'POST', body: JSON.stringify({ account_id: b.dataset.restore }) }), { done: null });
+    toast('Restored. Syncing to bring its data back…');
+    runSync(() => api(BASE + '/refresh', { method: 'POST', body: '{}' }));
+  } catch (err) { toastError('Could not restore the account', err); }
 });
 
 // ---------- cash ----------
