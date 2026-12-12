@@ -1,0 +1,1695 @@
+{
+ "nodes": [
+  {
+   "parameters": {
+    "httpMethod": "POST",
+    "path": "cards-api/remove-account",
+    "authentication": "jwtAuth",
+    "responseMode": "responseNode",
+    "options": {
+     "allowedOrigins": "https://money.dionshields.com"
+    }
+   },
+   "id": "612d238b-a9a1-4555-b20d-f4a1edcb3bd7",
+   "name": "POST /cards-api/remove-account",
+   "type": "n8n-nodes-base.webhook",
+   "typeVersion": 2,
+   "position": [
+    0,
+    7000
+   ],
+   "credentials": {
+    "jwtAuth": {
+     "id": "0niaeZaeJcSulmOg",
+     "name": "Dashboard Session JWT"
+    }
+   },
+   "webhookId": "8cad1fa9-efb0-4844-bf42-11bd6402f8d0"
+  },
+  {
+   "parameters": {
+    "jsCode": "const b = $json.body || {};\nconst clean = (v, n) => String(v ?? '').trim().slice(0, n);\nconst id = clean(b.account_id, 100);\nif (!/^[A-Za-z0-9_-]{6,100}$/.test(id)) return [{ json: { error: 'account_id is required' } }];\nreturn [{ json: {\n  account_id: id,\n  item_id: clean(b.item_id, 100),\n  name: clean(b.name, 120),\n  mask: clean(b.mask, 8),\n  institution_name: clean(b.institution_name, 120),\n  kind: b.kind === 'card' ? 'card' : 'account',\n  excluded_at: new Date().toISOString(),\n  since: new Date().toISOString().slice(0, 10),\n} }];"
+   },
+   "id": "059bbee9-7b2e-440f-9306-39db11b6b435",
+   "name": "Validate Remove Account",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    224,
+    7000
+   ]
+  },
+  {
+   "parameters": {
+    "conditions": {
+     "options": {
+      "caseSensitive": true,
+      "leftValue": "",
+      "typeValidation": "strict"
+     },
+     "conditions": [
+      {
+       "id": "a95b2db4-993c-40cc-8620-f008c59dea84",
+       "leftValue": "={{ !$json.error }}",
+       "rightValue": "",
+       "operator": {
+        "type": "boolean",
+        "operation": "true",
+        "singleValue": true
+       }
+      }
+     ],
+     "combinator": "and"
+    },
+    "options": {}
+   },
+   "id": "17b5473c-60ed-418d-8e05-5afc4789a226",
+   "name": "Remove Account Valid",
+   "type": "n8n-nodes-base.if",
+   "typeVersion": 2,
+   "position": [
+    448,
+    7000
+   ]
+  },
+  {
+   "parameters": {
+    "operation": "update",
+    "collection": "excluded_accounts",
+    "updateKey": "account_id",
+    "fields": "account_id,item_id,name,mask,institution_name,kind,excluded_at",
+    "upsert": true,
+    "options": {}
+   },
+   "id": "d9eeb54a-5258-4bf5-b8a5-df2951aa7411",
+   "name": "Save Exclusion",
+   "type": "n8n-nodes-base.mongoDb",
+   "typeVersion": 1.1,
+   "position": [
+    672,
+    6900
+   ],
+   "credentials": {
+    "mongoDb": {
+     "id": "bQykoZnn3rlWQR21",
+     "name": "Card Dashboard MongoDB"
+    }
+   }
+  },
+  {
+   "parameters": {
+    "operation": "delete",
+    "collection": "card_accounts",
+    "query": "={ \"account_id\": {{ JSON.stringify($('Validate Remove Account').first().json.account_id) }} }"
+   },
+   "id": "a2139b1e-6c29-4be7-b1bb-ca5a13a24e7a",
+   "name": "Remove Acct Card",
+   "type": "n8n-nodes-base.mongoDb",
+   "typeVersion": 1.1,
+   "position": [
+    896,
+    6900
+   ],
+   "credentials": {
+    "mongoDb": {
+     "id": "bQykoZnn3rlWQR21",
+     "name": "Card Dashboard MongoDB"
+    }
+   },
+   "executeOnce": true,
+   "alwaysOutputData": true,
+   "onError": "continueRegularOutput"
+  },
+  {
+   "parameters": {
+    "operation": "delete",
+    "collection": "accounts",
+    "query": "={ \"account_id\": {{ JSON.stringify($('Validate Remove Account').first().json.account_id) }} }"
+   },
+   "id": "d346c9d7-319d-4d09-927c-7d0fda239bb2",
+   "name": "Remove Acct Account",
+   "type": "n8n-nodes-base.mongoDb",
+   "typeVersion": 1.1,
+   "position": [
+    1120,
+    6900
+   ],
+   "credentials": {
+    "mongoDb": {
+     "id": "bQykoZnn3rlWQR21",
+     "name": "Card Dashboard MongoDB"
+    }
+   },
+   "executeOnce": true,
+   "alwaysOutputData": true,
+   "onError": "continueRegularOutput"
+  },
+  {
+   "parameters": {
+    "operation": "delete",
+    "collection": "card_transactions",
+    "query": "={ \"account_id\": {{ JSON.stringify($('Validate Remove Account').first().json.account_id) }} }"
+   },
+   "id": "0373c4c6-7ee9-4748-bcc6-5693a8ceb96c",
+   "name": "Remove Acct Txns",
+   "type": "n8n-nodes-base.mongoDb",
+   "typeVersion": 1.1,
+   "position": [
+    1344,
+    6900
+   ],
+   "credentials": {
+    "mongoDb": {
+     "id": "bQykoZnn3rlWQR21",
+     "name": "Card Dashboard MongoDB"
+    }
+   },
+   "executeOnce": true,
+   "alwaysOutputData": true,
+   "onError": "continueRegularOutput"
+  },
+  {
+   "parameters": {
+    "operation": "delete",
+    "collection": "holdings",
+    "query": "={ \"account_id\": {{ JSON.stringify($('Validate Remove Account').first().json.account_id) }} }"
+   },
+   "id": "4c4a6bfd-ff42-411e-b5ea-6dbdb17b1269",
+   "name": "Remove Acct Holdings",
+   "type": "n8n-nodes-base.mongoDb",
+   "typeVersion": 1.1,
+   "position": [
+    1568,
+    6900
+   ],
+   "credentials": {
+    "mongoDb": {
+     "id": "bQykoZnn3rlWQR21",
+     "name": "Card Dashboard MongoDB"
+    }
+   },
+   "executeOnce": true,
+   "alwaysOutputData": true,
+   "onError": "continueRegularOutput"
+  },
+  {
+   "parameters": {
+    "operation": "delete",
+    "collection": "investment_transactions",
+    "query": "={ \"account_id\": {{ JSON.stringify($('Validate Remove Account').first().json.account_id) }} }"
+   },
+   "id": "f2de7654-fd77-430a-9235-6abfb3b1a234",
+   "name": "Remove Acct Inv Txns",
+   "type": "n8n-nodes-base.mongoDb",
+   "typeVersion": 1.1,
+   "position": [
+    1792,
+    6900
+   ],
+   "credentials": {
+    "mongoDb": {
+     "id": "bQykoZnn3rlWQR21",
+     "name": "Card Dashboard MongoDB"
+    }
+   },
+   "executeOnce": true,
+   "alwaysOutputData": true,
+   "onError": "continueRegularOutput"
+  },
+  {
+   "parameters": {
+    "operation": "delete",
+    "collection": "balance_history",
+    "query": "={ \"account_id\": {{ JSON.stringify($('Validate Remove Account').first().json.account_id) }}, \"date\": { \"$gte\": {{ JSON.stringify($('Validate Remove Account').first().json.since) }} } }"
+   },
+   "id": "cc6380f9-cc5a-47e6-8a40-b5946dc69fab",
+   "name": "Remove Acct Snapshots",
+   "type": "n8n-nodes-base.mongoDb",
+   "typeVersion": 1.1,
+   "position": [
+    2016,
+    6900
+   ],
+   "credentials": {
+    "mongoDb": {
+     "id": "bQykoZnn3rlWQR21",
+     "name": "Card Dashboard MongoDB"
+    }
+   },
+   "executeOnce": true,
+   "alwaysOutputData": true,
+   "onError": "continueRegularOutput"
+  },
+  {
+   "parameters": {
+    "respondWith": "text",
+    "responseBody": "={{ JSON.stringify({ ok: true, account_id: $('Validate Remove Account').first().json.account_id }) }}",
+    "options": {
+     "responseHeaders": {
+      "entries": [
+       {
+        "name": "Content-Type",
+        "value": "application/json"
+       },
+       {
+        "name": "Cache-Control",
+        "value": "no-store"
+       }
+      ]
+     }
+    }
+   },
+   "id": "30a8cfcf-c506-42e9-afe0-e2e2dcc8dd8e",
+   "name": "Respond Remove Account",
+   "type": "n8n-nodes-base.respondToWebhook",
+   "typeVersion": 1.1,
+   "position": [
+    2240,
+    6900
+   ]
+  },
+  {
+   "parameters": {
+    "respondWith": "text",
+    "responseBody": "={{ JSON.stringify({ error: $('Validate Remove Account').first().json.error, can_force: !!$('Validate Remove Account').first().json.can_force }) }}",
+    "options": {
+     "responseHeaders": {
+      "entries": [
+       {
+        "name": "Content-Type",
+        "value": "application/json"
+       },
+       {
+        "name": "Cache-Control",
+        "value": "no-store"
+       }
+      ]
+     },
+     "responseCode": 400
+    }
+   },
+   "id": "6f8552a1-1dae-44ce-978c-68833358288a",
+   "name": "Respond Remove Account Error",
+   "type": "n8n-nodes-base.respondToWebhook",
+   "typeVersion": 1.1,
+   "position": [
+    672,
+    7100
+   ]
+  },
+  {
+   "parameters": {
+    "httpMethod": "POST",
+    "path": "cards-api/restore-account",
+    "authentication": "jwtAuth",
+    "responseMode": "responseNode",
+    "options": {
+     "allowedOrigins": "https://money.dionshields.com"
+    }
+   },
+   "id": "6feb5230-5778-46e5-b40e-4b885702d511",
+   "name": "POST /cards-api/restore-account",
+   "type": "n8n-nodes-base.webhook",
+   "typeVersion": 2,
+   "position": [
+    0,
+    7400
+   ],
+   "credentials": {
+    "jwtAuth": {
+     "id": "0niaeZaeJcSulmOg",
+     "name": "Dashboard Session JWT"
+    }
+   },
+   "webhookId": "b314afde-267e-4bab-abb4-f0853ca86828"
+  },
+  {
+   "parameters": {
+    "jsCode": "const id = String(($json.body || {}).account_id ?? '').trim();\nif (!/^[A-Za-z0-9_-]{6,100}$/.test(id)) return [{ json: { error: 'account_id is required' } }];\nreturn [{ json: { account_id: id } }];"
+   },
+   "id": "dccd9f37-7e8d-4fdb-b3b9-fc16241c11a2",
+   "name": "Validate Restore Account",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    224,
+    7400
+   ]
+  },
+  {
+   "parameters": {
+    "conditions": {
+     "options": {
+      "caseSensitive": true,
+      "leftValue": "",
+      "typeValidation": "strict"
+     },
+     "conditions": [
+      {
+       "id": "dfa73c38-f870-40f9-bab1-1ab91f7aa311",
+       "leftValue": "={{ !$json.error }}",
+       "rightValue": "",
+       "operator": {
+        "type": "boolean",
+        "operation": "true",
+        "singleValue": true
+       }
+      }
+     ],
+     "combinator": "and"
+    },
+    "options": {}
+   },
+   "id": "0b278358-d64e-4576-81da-6f20e60a1670",
+   "name": "Restore Account Valid",
+   "type": "n8n-nodes-base.if",
+   "typeVersion": 2,
+   "position": [
+    448,
+    7400
+   ]
+  },
+  {
+   "parameters": {
+    "operation": "delete",
+    "collection": "excluded_accounts",
+    "query": "={ \"account_id\": {{ JSON.stringify($('Validate Restore Account').first().json.account_id) }} }"
+   },
+   "id": "69016f68-2260-400b-bd75-e7167f1d5a12",
+   "name": "Delete Exclusion",
+   "type": "n8n-nodes-base.mongoDb",
+   "typeVersion": 1.1,
+   "position": [
+    672,
+    7300
+   ],
+   "credentials": {
+    "mongoDb": {
+     "id": "bQykoZnn3rlWQR21",
+     "name": "Card Dashboard MongoDB"
+    }
+   },
+   "executeOnce": true,
+   "alwaysOutputData": true,
+   "onError": "continueRegularOutput"
+  },
+  {
+   "parameters": {
+    "respondWith": "text",
+    "responseBody": "={{ JSON.stringify({ ok: true, account_id: $('Validate Restore Account').first().json.account_id }) }}",
+    "options": {
+     "responseHeaders": {
+      "entries": [
+       {
+        "name": "Content-Type",
+        "value": "application/json"
+       },
+       {
+        "name": "Cache-Control",
+        "value": "no-store"
+       }
+      ]
+     }
+    }
+   },
+   "id": "77c93458-1113-42db-950a-4629ef0591d2",
+   "name": "Respond Restore Account",
+   "type": "n8n-nodes-base.respondToWebhook",
+   "typeVersion": 1.1,
+   "position": [
+    896,
+    7300
+   ]
+  },
+  {
+   "parameters": {
+    "respondWith": "text",
+    "responseBody": "={{ JSON.stringify({ error: $('Validate Restore Account').first().json.error, can_force: !!$('Validate Restore Account').first().json.can_force }) }}",
+    "options": {
+     "responseHeaders": {
+      "entries": [
+       {
+        "name": "Content-Type",
+        "value": "application/json"
+       },
+       {
+        "name": "Cache-Control",
+        "value": "no-store"
+       }
+      ]
+     },
+     "responseCode": 400
+    }
+   },
+   "id": "7e2cc36b-e9ce-4909-a4bd-f57b696dae5d",
+   "name": "Respond Restore Account Error",
+   "type": "n8n-nodes-base.respondToWebhook",
+   "typeVersion": 1.1,
+   "position": [
+    672,
+    7500
+   ]
+  },
+  {
+   "parameters": {
+    "path": "cards-api/excluded",
+    "authentication": "jwtAuth",
+    "responseMode": "responseNode",
+    "options": {
+     "allowedOrigins": "https://money.dionshields.com"
+    }
+   },
+   "id": "a3c8a84f-a128-4a6b-bf3b-6d3debee9d50",
+   "name": "GET /cards-api/excluded",
+   "type": "n8n-nodes-base.webhook",
+   "typeVersion": 2,
+   "position": [
+    0,
+    7800
+   ],
+   "credentials": {
+    "jwtAuth": {
+     "id": "0niaeZaeJcSulmOg",
+     "name": "Dashboard Session JWT"
+    }
+   },
+   "webhookId": "6bb692f2-f145-4f2a-89aa-5c1971f4b09e"
+  },
+  {
+   "parameters": {
+    "collection": "excluded_accounts",
+    "options": {},
+    "query": "={}"
+   },
+   "id": "40ce88d7-21ff-435a-98c9-3df9fdc175ed",
+   "name": "Find Exclusions",
+   "type": "n8n-nodes-base.mongoDb",
+   "typeVersion": 1.1,
+   "position": [
+    224,
+    7800
+   ],
+   "credentials": {
+    "mongoDb": {
+     "id": "bQykoZnn3rlWQR21",
+     "name": "Card Dashboard MongoDB"
+    }
+   },
+   "alwaysOutputData": true
+  },
+  {
+   "parameters": {
+    "respondWith": "text",
+    "responseBody": "={{ JSON.stringify($input.all().map(i => i.json).filter(j => j.account_id).map(j => ({ account_id: j.account_id, item_id: j.item_id, name: j.name, mask: j.mask, institution_name: j.institution_name, kind: j.kind, excluded_at: j.excluded_at })).sort((a, b) => String(b.excluded_at).localeCompare(String(a.excluded_at)))) }}",
+    "options": {
+     "responseHeaders": {
+      "entries": [
+       {
+        "name": "Content-Type",
+        "value": "application/json"
+       },
+       {
+        "name": "Cache-Control",
+        "value": "no-store"
+       }
+      ]
+     }
+    }
+   },
+   "id": "6de843ba-7f76-4a2d-94b9-29886097aa53",
+   "name": "Respond Exclusions",
+   "type": "n8n-nodes-base.respondToWebhook",
+   "typeVersion": 1.1,
+   "position": [
+    448,
+    7800
+   ]
+  },
+  {
+   "parameters": {
+    "httpMethod": "POST",
+    "path": "cards-api/remove-item",
+    "authentication": "jwtAuth",
+    "responseMode": "responseNode",
+    "options": {
+     "allowedOrigins": "https://money.dionshields.com"
+    }
+   },
+   "id": "7c4c600c-5734-4e0e-bed0-9bcbc5c1be21",
+   "name": "POST /cards-api/remove-item",
+   "type": "n8n-nodes-base.webhook",
+   "typeVersion": 2,
+   "position": [
+    0,
+    8200
+   ],
+   "credentials": {
+    "jwtAuth": {
+     "id": "0niaeZaeJcSulmOg",
+     "name": "Dashboard Session JWT"
+    }
+   },
+   "webhookId": "daf44975-a909-48ce-af4c-753ca5caa362"
+  },
+  {
+   "parameters": {
+    "jsCode": "const b = $json.body || {};\nconst id = String(b.item_id ?? '').trim();\nif (!/^[A-Za-z0-9_-]{6,100}$/.test(id)) return [{ json: { error: 'item_id is required' } }];\nreturn [{ json: { item_id: id, force: b.force === true } }];"
+   },
+   "id": "a5036802-73bf-432f-a9ac-97a3d52c380d",
+   "name": "Validate Remove Item",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    224,
+    8200
+   ]
+  },
+  {
+   "parameters": {
+    "conditions": {
+     "options": {
+      "caseSensitive": true,
+      "leftValue": "",
+      "typeValidation": "strict"
+     },
+     "conditions": [
+      {
+       "id": "ceab6aa9-a2e0-4440-8303-89d4bd89e65d",
+       "leftValue": "={{ !$json.error }}",
+       "rightValue": "",
+       "operator": {
+        "type": "boolean",
+        "operation": "true",
+        "singleValue": true
+       }
+      }
+     ],
+     "combinator": "and"
+    },
+    "options": {}
+   },
+   "id": "7a56531a-313c-4a48-8407-8f2b4a4af4a5",
+   "name": "Remove Item Valid",
+   "type": "n8n-nodes-base.if",
+   "typeVersion": 2,
+   "position": [
+    448,
+    8200
+   ]
+  },
+  {
+   "parameters": {
+    "collection": "plaid_items",
+    "options": {},
+    "query": "={ \"item_id\": {{ JSON.stringify($('Validate Remove Item').first().json.item_id) }} }"
+   },
+   "id": "833e8f59-064e-4b2b-9ea4-5949432da3a7",
+   "name": "Find Item To Remove",
+   "type": "n8n-nodes-base.mongoDb",
+   "typeVersion": 1.1,
+   "position": [
+    672,
+    8100
+   ],
+   "credentials": {
+    "mongoDb": {
+     "id": "bQykoZnn3rlWQR21",
+     "name": "Card Dashboard MongoDB"
+    }
+   },
+   "alwaysOutputData": true
+  },
+  {
+   "parameters": {
+    "respondWith": "text",
+    "responseBody": "={{ JSON.stringify({ error: $('Validate Remove Item').first().json.error, can_force: !!$('Validate Remove Item').first().json.can_force }) }}",
+    "options": {
+     "responseHeaders": {
+      "entries": [
+       {
+        "name": "Content-Type",
+        "value": "application/json"
+       },
+       {
+        "name": "Cache-Control",
+        "value": "no-store"
+       }
+      ]
+     },
+     "responseCode": 400
+    }
+   },
+   "id": "c54de477-aeb3-4d6a-81d4-a341d348e40a",
+   "name": "Respond Remove Item Invalid",
+   "type": "n8n-nodes-base.respondToWebhook",
+   "typeVersion": 1.1,
+   "position": [
+    672,
+    8300
+   ]
+  },
+  {
+   "parameters": {
+    "method": "POST",
+    "url": "https://production.plaid.com/item/remove",
+    "authentication": "genericCredentialType",
+    "genericAuthType": "httpCustomAuth",
+    "sendBody": true,
+    "specifyBody": "json",
+    "jsonBody": "={{ JSON.stringify({ access_token: $json.access_token || '' }) }}",
+    "options": {
+     "response": {
+      "response": {
+       "neverError": true
+      }
+     }
+    }
+   },
+   "id": "7de2d70f-312c-4d20-bf6b-3b498f79da1e",
+   "name": "Plaid Item Remove",
+   "type": "n8n-nodes-base.httpRequest",
+   "typeVersion": 4.2,
+   "position": [
+    896,
+    8100
+   ],
+   "credentials": {
+    "httpCustomAuth": {
+     "id": "CMgq7yZXzAxQ2nmi",
+     "name": "Plaid API"
+    }
+   },
+   "executeOnce": true
+  },
+  {
+   "parameters": {
+    "jsCode": "// Plaid's answer decides whether to delete. A login Plaid no longer knows (already revoked, or a stale\n// token) is safe to clean up. Anything else stops here unless the request says force.\nconst v = $('Validate Remove Item').first().json;\nconst item = $('Find Item To Remove').first().json || {};\nif (!item.item_id) return [{ json: { error: 'That connection was not found. Reload the page.' } }];\nconst r = $json || {};\nconst code = r.error_code || (r.error && r.error.error_code) || '';\nconst gone = ['ITEM_NOT_FOUND', 'INVALID_ACCESS_TOKEN', 'INVALID_INPUT'];\nlet plaid;\nif (r.request_id && !code) plaid = 'removed';\nelse if (gone.includes(code)) plaid = 'already_gone';\nelse if (v.force) plaid = 'forced';\nelse return [{ json: {\n  error: `Plaid could not remove this connection (${code || 'no response'}). Try again, or remove it from the dashboard anyway.`,\n  can_force: true,\n} }];\nreturn [{ json: { item_id: item.item_id, institution_name: item.institution_name || '', plaid } }];"
+   },
+   "id": "11e17861-24a6-4433-bbec-eb8573d218a8",
+   "name": "Check Plaid Remove",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    1120,
+    8100
+   ]
+  },
+  {
+   "parameters": {
+    "conditions": {
+     "options": {
+      "caseSensitive": true,
+      "leftValue": "",
+      "typeValidation": "strict"
+     },
+     "conditions": [
+      {
+       "id": "b77a264b-484b-4c2a-ba81-b14d6decd9ca",
+       "leftValue": "={{ !$json.error }}",
+       "rightValue": "",
+       "operator": {
+        "type": "boolean",
+        "operation": "true",
+        "singleValue": true
+       }
+      }
+     ],
+     "combinator": "and"
+    },
+    "options": {}
+   },
+   "id": "b0fb7dc5-9f9e-43a9-bea9-7ad32e80605b",
+   "name": "Plaid Remove OK",
+   "type": "n8n-nodes-base.if",
+   "typeVersion": 2,
+   "position": [
+    1344,
+    8100
+   ]
+  },
+  {
+   "parameters": {
+    "respondWith": "text",
+    "responseBody": "={{ JSON.stringify({ error: $('Check Plaid Remove').first().json.error, can_force: !!$('Check Plaid Remove').first().json.can_force }) }}",
+    "options": {
+     "responseHeaders": {
+      "entries": [
+       {
+        "name": "Content-Type",
+        "value": "application/json"
+       },
+       {
+        "name": "Cache-Control",
+        "value": "no-store"
+       }
+      ]
+     },
+     "responseCode": 409
+    }
+   },
+   "id": "ad407157-c4fc-4755-beb2-76852ad45618",
+   "name": "Respond Remove Item Error",
+   "type": "n8n-nodes-base.respondToWebhook",
+   "typeVersion": 1.1,
+   "position": [
+    1568,
+    8300
+   ]
+  },
+  {
+   "parameters": {
+    "collection": "card_accounts",
+    "options": {},
+    "query": "={ \"item_id\": {{ JSON.stringify($('Check Plaid Remove').first().json.item_id) }} }"
+   },
+   "id": "7d545bc9-c825-4d23-99fb-91659e5ba926",
+   "name": "Find Item Cards",
+   "type": "n8n-nodes-base.mongoDb",
+   "typeVersion": 1.1,
+   "position": [
+    1568,
+    8100
+   ],
+   "credentials": {
+    "mongoDb": {
+     "id": "bQykoZnn3rlWQR21",
+     "name": "Card Dashboard MongoDB"
+    }
+   },
+   "alwaysOutputData": true,
+   "executeOnce": true
+  },
+  {
+   "parameters": {
+    "collection": "accounts",
+    "options": {},
+    "query": "={ \"item_id\": {{ JSON.stringify($('Check Plaid Remove').first().json.item_id) }} }"
+   },
+   "id": "b5f587ea-8109-413d-8535-f824a5745b34",
+   "name": "Find Item Accounts",
+   "type": "n8n-nodes-base.mongoDb",
+   "typeVersion": 1.1,
+   "position": [
+    1792,
+    8100
+   ],
+   "credentials": {
+    "mongoDb": {
+     "id": "bQykoZnn3rlWQR21",
+     "name": "Card Dashboard MongoDB"
+    }
+   },
+   "alwaysOutputData": true,
+   "executeOnce": true
+  },
+  {
+   "parameters": {
+    "jsCode": "// card_transactions has no item_id, so collect this login's account ids before deleting the accounts.\nconst ids = new Set();\nfor (const n of ['Find Item Cards', 'Find Item Accounts'])\n  for (const i of $(n).all()) if (i.json.account_id) ids.add(i.json.account_id);\nconst c = $('Check Plaid Remove').first().json;\nreturn [{ json: { item_id: c.item_id, plaid: c.plaid, ids: [...ids] } }];"
+   },
+   "id": "0067d39b-4fa8-426e-bb1a-ba3a6243f7f5",
+   "name": "Build Item Purge",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    2016,
+    8100
+   ]
+  },
+  {
+   "parameters": {
+    "operation": "delete",
+    "collection": "card_transactions",
+    "query": "={ \"account_id\": { \"$in\": {{ JSON.stringify($('Build Item Purge').first().json.ids || []) }} } }"
+   },
+   "id": "24f0f8f5-5881-4b49-9e88-2d45712d473b",
+   "name": "Remove Item Txns",
+   "type": "n8n-nodes-base.mongoDb",
+   "typeVersion": 1.1,
+   "position": [
+    2240,
+    8100
+   ],
+   "credentials": {
+    "mongoDb": {
+     "id": "bQykoZnn3rlWQR21",
+     "name": "Card Dashboard MongoDB"
+    }
+   },
+   "executeOnce": true,
+   "alwaysOutputData": true,
+   "onError": "continueRegularOutput"
+  },
+  {
+   "parameters": {
+    "operation": "delete",
+    "collection": "card_accounts",
+    "query": "={ \"item_id\": {{ JSON.stringify($('Build Item Purge').first().json.item_id) }} }"
+   },
+   "id": "0044dc39-0a28-4a12-aa60-15f428d8be20",
+   "name": "Remove Item Cards",
+   "type": "n8n-nodes-base.mongoDb",
+   "typeVersion": 1.1,
+   "position": [
+    2464,
+    8100
+   ],
+   "credentials": {
+    "mongoDb": {
+     "id": "bQykoZnn3rlWQR21",
+     "name": "Card Dashboard MongoDB"
+    }
+   },
+   "executeOnce": true,
+   "alwaysOutputData": true,
+   "onError": "continueRegularOutput"
+  },
+  {
+   "parameters": {
+    "operation": "delete",
+    "collection": "accounts",
+    "query": "={ \"item_id\": {{ JSON.stringify($('Build Item Purge').first().json.item_id) }} }"
+   },
+   "id": "34f9b5ae-4f12-4148-9a64-4fdfff99f0d3",
+   "name": "Remove Item Accounts",
+   "type": "n8n-nodes-base.mongoDb",
+   "typeVersion": 1.1,
+   "position": [
+    2688,
+    8100
+   ],
+   "credentials": {
+    "mongoDb": {
+     "id": "bQykoZnn3rlWQR21",
+     "name": "Card Dashboard MongoDB"
+    }
+   },
+   "executeOnce": true,
+   "alwaysOutputData": true,
+   "onError": "continueRegularOutput"
+  },
+  {
+   "parameters": {
+    "operation": "delete",
+    "collection": "holdings",
+    "query": "={ \"item_id\": {{ JSON.stringify($('Build Item Purge').first().json.item_id) }} }"
+   },
+   "id": "7152a1e1-1bc9-4682-9c4d-f0f1c4e6eff1",
+   "name": "Remove Item Holdings",
+   "type": "n8n-nodes-base.mongoDb",
+   "typeVersion": 1.1,
+   "position": [
+    2912,
+    8100
+   ],
+   "credentials": {
+    "mongoDb": {
+     "id": "bQykoZnn3rlWQR21",
+     "name": "Card Dashboard MongoDB"
+    }
+   },
+   "executeOnce": true,
+   "alwaysOutputData": true,
+   "onError": "continueRegularOutput"
+  },
+  {
+   "parameters": {
+    "operation": "delete",
+    "collection": "investment_transactions",
+    "query": "={ \"item_id\": {{ JSON.stringify($('Build Item Purge').first().json.item_id) }} }"
+   },
+   "id": "9f1a6c48-d44e-4e66-a1ac-51b8dcc5efae",
+   "name": "Remove Item Inv Txns",
+   "type": "n8n-nodes-base.mongoDb",
+   "typeVersion": 1.1,
+   "position": [
+    3136,
+    8100
+   ],
+   "credentials": {
+    "mongoDb": {
+     "id": "bQykoZnn3rlWQR21",
+     "name": "Card Dashboard MongoDB"
+    }
+   },
+   "executeOnce": true,
+   "alwaysOutputData": true,
+   "onError": "continueRegularOutput"
+  },
+  {
+   "parameters": {
+    "operation": "delete",
+    "collection": "excluded_accounts",
+    "query": "={ \"item_id\": {{ JSON.stringify($('Build Item Purge').first().json.item_id) }} }"
+   },
+   "id": "0b24404e-925b-4276-bc83-401ae2db5083",
+   "name": "Remove Item Exclusions",
+   "type": "n8n-nodes-base.mongoDb",
+   "typeVersion": 1.1,
+   "position": [
+    3360,
+    8100
+   ],
+   "credentials": {
+    "mongoDb": {
+     "id": "bQykoZnn3rlWQR21",
+     "name": "Card Dashboard MongoDB"
+    }
+   },
+   "executeOnce": true,
+   "alwaysOutputData": true,
+   "onError": "continueRegularOutput"
+  },
+  {
+   "parameters": {
+    "operation": "delete",
+    "collection": "plaid_items",
+    "query": "={ \"item_id\": {{ JSON.stringify($('Build Item Purge').first().json.item_id) }} }"
+   },
+   "id": "f3899303-6d8b-4357-afab-c37291a77ae5",
+   "name": "Remove Item Doc",
+   "type": "n8n-nodes-base.mongoDb",
+   "typeVersion": 1.1,
+   "position": [
+    3584,
+    8100
+   ],
+   "credentials": {
+    "mongoDb": {
+     "id": "bQykoZnn3rlWQR21",
+     "name": "Card Dashboard MongoDB"
+    }
+   },
+   "executeOnce": true,
+   "alwaysOutputData": true,
+   "onError": "continueRegularOutput"
+  },
+  {
+   "parameters": {
+    "respondWith": "text",
+    "responseBody": "={{ JSON.stringify({ ok: true, item_id: $('Build Item Purge').first().json.item_id, plaid: $('Build Item Purge').first().json.plaid, accounts: $('Build Item Purge').first().json.ids.length }) }}",
+    "options": {
+     "responseHeaders": {
+      "entries": [
+       {
+        "name": "Content-Type",
+        "value": "application/json"
+       },
+       {
+        "name": "Cache-Control",
+        "value": "no-store"
+       }
+      ]
+     }
+    }
+   },
+   "id": "977aaf0f-813e-4b46-90a7-d377b860f60c",
+   "name": "Respond Remove Item",
+   "type": "n8n-nodes-base.respondToWebhook",
+   "typeVersion": 1.1,
+   "position": [
+    3808,
+    8100
+   ]
+  },
+  {
+   "parameters": {
+    "collection": "excluded_accounts",
+    "options": {},
+    "query": "={}"
+   },
+   "id": "809d5a39-3ff7-4d11-bf69-4a44c54615ec",
+   "name": "Load Exclusions",
+   "type": "n8n-nodes-base.mongoDb",
+   "typeVersion": 1.1,
+   "position": [
+    0,
+    8700
+   ],
+   "credentials": {
+    "mongoDb": {
+     "id": "bQykoZnn3rlWQR21",
+     "name": "Card Dashboard MongoDB"
+    }
+   },
+   "alwaysOutputData": true,
+   "executeOnce": true
+  },
+  {
+   "parameters": {
+    "jsCode": "const ex = $('Load Exclusions').all().map(i => i.json).filter(j => j.account_id);\nconst ids = ex.map(j => j.account_id);\n// Snapshots before the removal date stay so the net worth history doesn't change.\nconst snaps = ex.map(j => ({ account_id: j.account_id, date: { $gte: String(j.excluded_at || '').slice(0, 10) || '0000-00-00' } }));\nreturn [{ json: { ids, snap_query: JSON.stringify(snaps.length ? { $or: snaps } : { account_id: '__none__' }) } }];"
+   },
+   "id": "6509c233-f973-4e5c-86a8-2a247a9a7e84",
+   "name": "Build Sync Purge",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    224,
+    8700
+   ]
+  },
+  {
+   "parameters": {
+    "operation": "delete",
+    "collection": "card_accounts",
+    "query": "={ \"account_id\": { \"$in\": {{ JSON.stringify($('Build Sync Purge').first().json.ids || []) }} } }"
+   },
+   "id": "9cd8cc76-7589-4e6b-9370-b2dffe8d346b",
+   "name": "Purge Excluded Cards",
+   "type": "n8n-nodes-base.mongoDb",
+   "typeVersion": 1.1,
+   "position": [
+    448,
+    8700
+   ],
+   "credentials": {
+    "mongoDb": {
+     "id": "bQykoZnn3rlWQR21",
+     "name": "Card Dashboard MongoDB"
+    }
+   },
+   "executeOnce": true,
+   "alwaysOutputData": true,
+   "onError": "continueRegularOutput"
+  },
+  {
+   "parameters": {
+    "operation": "delete",
+    "collection": "accounts",
+    "query": "={ \"account_id\": { \"$in\": {{ JSON.stringify($('Build Sync Purge').first().json.ids || []) }} } }"
+   },
+   "id": "2c7c1de2-b071-4e7e-9ae2-95497846b41c",
+   "name": "Purge Excluded Accounts",
+   "type": "n8n-nodes-base.mongoDb",
+   "typeVersion": 1.1,
+   "position": [
+    672,
+    8700
+   ],
+   "credentials": {
+    "mongoDb": {
+     "id": "bQykoZnn3rlWQR21",
+     "name": "Card Dashboard MongoDB"
+    }
+   },
+   "executeOnce": true,
+   "alwaysOutputData": true,
+   "onError": "continueRegularOutput"
+  },
+  {
+   "parameters": {
+    "operation": "delete",
+    "collection": "card_transactions",
+    "query": "={ \"account_id\": { \"$in\": {{ JSON.stringify($('Build Sync Purge').first().json.ids || []) }} } }"
+   },
+   "id": "2ffe6579-0067-4b86-bf4f-ea6a8a19c830",
+   "name": "Purge Excluded Txns",
+   "type": "n8n-nodes-base.mongoDb",
+   "typeVersion": 1.1,
+   "position": [
+    896,
+    8700
+   ],
+   "credentials": {
+    "mongoDb": {
+     "id": "bQykoZnn3rlWQR21",
+     "name": "Card Dashboard MongoDB"
+    }
+   },
+   "executeOnce": true,
+   "alwaysOutputData": true,
+   "onError": "continueRegularOutput"
+  },
+  {
+   "parameters": {
+    "operation": "delete",
+    "collection": "holdings",
+    "query": "={ \"account_id\": { \"$in\": {{ JSON.stringify($('Build Sync Purge').first().json.ids || []) }} } }"
+   },
+   "id": "82bfd50f-30f5-4401-8434-cef74eda711e",
+   "name": "Purge Excluded Holdings",
+   "type": "n8n-nodes-base.mongoDb",
+   "typeVersion": 1.1,
+   "position": [
+    1120,
+    8700
+   ],
+   "credentials": {
+    "mongoDb": {
+     "id": "bQykoZnn3rlWQR21",
+     "name": "Card Dashboard MongoDB"
+    }
+   },
+   "executeOnce": true,
+   "alwaysOutputData": true,
+   "onError": "continueRegularOutput"
+  },
+  {
+   "parameters": {
+    "operation": "delete",
+    "collection": "investment_transactions",
+    "query": "={ \"account_id\": { \"$in\": {{ JSON.stringify($('Build Sync Purge').first().json.ids || []) }} } }"
+   },
+   "id": "fbfc831a-a885-4c39-8bf0-7c2f793ec75e",
+   "name": "Purge Excluded Inv Txns",
+   "type": "n8n-nodes-base.mongoDb",
+   "typeVersion": 1.1,
+   "position": [
+    1344,
+    8700
+   ],
+   "credentials": {
+    "mongoDb": {
+     "id": "bQykoZnn3rlWQR21",
+     "name": "Card Dashboard MongoDB"
+    }
+   },
+   "executeOnce": true,
+   "alwaysOutputData": true,
+   "onError": "continueRegularOutput"
+  },
+  {
+   "parameters": {
+    "operation": "delete",
+    "collection": "balance_history",
+    "query": "={{ $('Build Sync Purge').first().json.snap_query }}"
+   },
+   "id": "0e7d7b25-81ae-48f7-87b3-d4c098c99634",
+   "name": "Purge Excluded Snapshots",
+   "type": "n8n-nodes-base.mongoDb",
+   "typeVersion": 1.1,
+   "position": [
+    1568,
+    8700
+   ],
+   "credentials": {
+    "mongoDb": {
+     "id": "bQykoZnn3rlWQR21",
+     "name": "Card Dashboard MongoDB"
+    }
+   },
+   "executeOnce": true,
+   "alwaysOutputData": true,
+   "onError": "continueRegularOutput"
+  },
+  {
+   "parameters": {
+    "jsCode": "return $('Sync Summary').all();"
+   },
+   "id": "48f0249d-a54c-46b3-ba0c-b4b08711aa58",
+   "name": "Resume After Purge",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    1792,
+    8700
+   ]
+  }
+ ],
+ "connections": {
+  "POST /cards-api/remove-account": {
+   "main": [
+    [
+     {
+      "node": "Validate Remove Account",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Validate Remove Account": {
+   "main": [
+    [
+     {
+      "node": "Remove Account Valid",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Remove Account Valid": {
+   "main": [
+    [
+     {
+      "node": "Save Exclusion",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "Respond Remove Account Error",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Save Exclusion": {
+   "main": [
+    [
+     {
+      "node": "Remove Acct Card",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Remove Acct Card": {
+   "main": [
+    [
+     {
+      "node": "Remove Acct Account",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Remove Acct Account": {
+   "main": [
+    [
+     {
+      "node": "Remove Acct Txns",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Remove Acct Txns": {
+   "main": [
+    [
+     {
+      "node": "Remove Acct Holdings",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Remove Acct Holdings": {
+   "main": [
+    [
+     {
+      "node": "Remove Acct Inv Txns",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Remove Acct Inv Txns": {
+   "main": [
+    [
+     {
+      "node": "Remove Acct Snapshots",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Remove Acct Snapshots": {
+   "main": [
+    [
+     {
+      "node": "Respond Remove Account",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "POST /cards-api/restore-account": {
+   "main": [
+    [
+     {
+      "node": "Validate Restore Account",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Validate Restore Account": {
+   "main": [
+    [
+     {
+      "node": "Restore Account Valid",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Restore Account Valid": {
+   "main": [
+    [
+     {
+      "node": "Delete Exclusion",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "Respond Restore Account Error",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Delete Exclusion": {
+   "main": [
+    [
+     {
+      "node": "Respond Restore Account",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "GET /cards-api/excluded": {
+   "main": [
+    [
+     {
+      "node": "Find Exclusions",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Find Exclusions": {
+   "main": [
+    [
+     {
+      "node": "Respond Exclusions",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "POST /cards-api/remove-item": {
+   "main": [
+    [
+     {
+      "node": "Validate Remove Item",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Validate Remove Item": {
+   "main": [
+    [
+     {
+      "node": "Remove Item Valid",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Remove Item Valid": {
+   "main": [
+    [
+     {
+      "node": "Find Item To Remove",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "Respond Remove Item Invalid",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Find Item To Remove": {
+   "main": [
+    [
+     {
+      "node": "Plaid Item Remove",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Plaid Item Remove": {
+   "main": [
+    [
+     {
+      "node": "Check Plaid Remove",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Check Plaid Remove": {
+   "main": [
+    [
+     {
+      "node": "Plaid Remove OK",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Plaid Remove OK": {
+   "main": [
+    [
+     {
+      "node": "Find Item Cards",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "Respond Remove Item Error",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Find Item Cards": {
+   "main": [
+    [
+     {
+      "node": "Find Item Accounts",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Find Item Accounts": {
+   "main": [
+    [
+     {
+      "node": "Build Item Purge",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Build Item Purge": {
+   "main": [
+    [
+     {
+      "node": "Remove Item Txns",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Remove Item Txns": {
+   "main": [
+    [
+     {
+      "node": "Remove Item Cards",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Remove Item Cards": {
+   "main": [
+    [
+     {
+      "node": "Remove Item Accounts",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Remove Item Accounts": {
+   "main": [
+    [
+     {
+      "node": "Remove Item Holdings",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Remove Item Holdings": {
+   "main": [
+    [
+     {
+      "node": "Remove Item Inv Txns",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Remove Item Inv Txns": {
+   "main": [
+    [
+     {
+      "node": "Remove Item Exclusions",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Remove Item Exclusions": {
+   "main": [
+    [
+     {
+      "node": "Remove Item Doc",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Remove Item Doc": {
+   "main": [
+    [
+     {
+      "node": "Respond Remove Item",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Load Exclusions": {
+   "main": [
+    [
+     {
+      "node": "Build Sync Purge",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Build Sync Purge": {
+   "main": [
+    [
+     {
+      "node": "Purge Excluded Cards",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Purge Excluded Cards": {
+   "main": [
+    [
+     {
+      "node": "Purge Excluded Accounts",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Purge Excluded Accounts": {
+   "main": [
+    [
+     {
+      "node": "Purge Excluded Txns",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Purge Excluded Txns": {
+   "main": [
+    [
+     {
+      "node": "Purge Excluded Holdings",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Purge Excluded Holdings": {
+   "main": [
+    [
+     {
+      "node": "Purge Excluded Inv Txns",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Purge Excluded Inv Txns": {
+   "main": [
+    [
+     {
+      "node": "Purge Excluded Snapshots",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Purge Excluded Snapshots": {
+   "main": [
+    [
+     {
+      "node": "Resume After Purge",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  }
+ },
+ "splice": {
+  "from": "Sync Summary",
+  "to": "Load Alert Settings",
+  "first": "Load Exclusions",
+  "last": "Resume After Purge"
+ }
+}
