@@ -12,6 +12,9 @@ Deploy: Vercel, no build step (static `index.html` + `benefits.js`).
   while in flight. Any write, Sync, or coming back online clears the cache.
 - **Plaid Link** loads on demand when you link or reconnect, not on page load.
 - **Routing:** one hash router in `index.html` owns every view, including Benefits (`BenefitsTab.show()`).
+- **Pay links:** each card, issuer group, upcoming payment and due-soon alert has a "Pay ↗" link to the issuer's
+  sign-in page (new tab, `noreferrer`). URLs live in `PAY_SITES` in `index.html`, matched on Plaid's institution name.
+  The link fills in when a payment is due within 7 days or overdue.
 - **Privacy mode** (eye button, or `H`) blurs every amount; the choice is remembered per browser.
 
 ## Keyboard shortcuts
