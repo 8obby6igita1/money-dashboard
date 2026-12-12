@@ -249,6 +249,15 @@
   .empty-toggle button { padding: 3px 10px; font-size: 13px; margin-left: 6px; }
   .badge.warn { background: color-mix(in srgb, var(--warn) 18%, transparent); color: var(--warn); }
   .upcoming td { vertical-align: middle; }
+  /* issuer sign-in / payment links: open a new tab; filled in when a payment is due within 7 days or overdue */
+  .pay-link { display: inline-flex; align-items: center; gap: 3px; font-size: 12.5px; font-weight: 600; line-height: 1.4;
+    padding: 2px 10px; border-radius: 99px; border: 1px solid var(--line); background: var(--panel); color: var(--accent);
+    text-decoration: none; white-space: nowrap; height: fit-content; }
+  .pay-link:hover { border-color: var(--accent); }
+  .pay-link.urgent { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .pay-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .upcoming td.pay-cell { text-align: right; width: 1%; }
+  .due-line.wrap { flex-wrap: wrap; row-gap: 4px; } .nowrap { white-space: nowrap; }
   .upcoming .sum td { font-weight: 650; border-top: 2px solid var(--line); }
   /* recurring */
   .rec-table td { vertical-align: middle; }
@@ -762,6 +771,32 @@ function dueBadge(c) {
   const label = d === 0 ? 'Due today' : d === 1 ? 'Due tomorrow' : `Due in ${d} days`;
   return `<span class="badge ${d <= 7 ? 'soon' : ''}">${label}</span>`;
 }
+// Where to sign in and pay, matched on Plaid's institution name. Links open in a new tab with noreferrer,
+// so the issuer never sees this site's address. An issuer not listed here simply gets no link.
+const PAY_SITES = [
+  [/american express|\bamex\b/i, 'https://www.americanexpress.com/en-us/account/login', 'American Express'],
+  [/\bchase\b/i, 'https://secure.chase.com/web/auth/dashboard', 'Chase'],
+  [/bank of america/i, 'https://secure.bankofamerica.com/login/sign-in/signOnV2Screen.go', 'Bank of America'],
+  [/\bciti/i, 'https://online.citi.com/US/login.do', 'Citi'],
+  [/discover/i, 'https://portal.discover.com/customersvcs/universalLogin/ac_main', 'Discover'],
+  [/u\.?\s?s\.? bank|\busbank\b/i, 'https://onlinebanking.usbank.com/auth/login/', 'U.S. Bank'],
+  [/capital one/i, 'https://verified.capitalone.com/auth/signin', 'Capital One'],
+  [/wells fargo/i, 'https://connect.secure.wellsfargo.com/auth/login/present', 'Wells Fargo'],
+  [/barclay/i, 'https://cards.barclaycardus.com/', 'Barclays'],
+  [/apple card/i, 'https://card.apple.com/', 'Apple Card'],
+];
+function paySite(c) {
+  const m = PAY_SITES.find(([re]) => re.test(c.institution_name || ''));
+  return m ? { url: m[1], label: m[2] } : null;
+}
+// urgent: due within 7 days or overdue, so the link stands out when a payment actually needs making.
+const payUrgent = c => isOverdue(c) || hasPaymentDue(c, 7);
+function payLink(c, { text = 'Pay', urgent = payUrgent(c) } = {}) {
+  const s = paySite(c);
+  if (!s) return '';
+  return `<a class="pay-link${urgent ? ' urgent' : ''}" href="${s.url}" target="_blank" rel="noopener noreferrer"
+    title="Sign in to ${esc(s.label)} to pay (opens a new tab)">${esc(text)}<span aria-hidden="true">↗</span><span class="sr-only"> at ${esc(s.label)}, opens a new tab</span></a>`;
+}
 // Issuers often send a rewards-program label (Chase: "Ultimate Rewards®") instead of the product name,
 // so a name the user saves (display_name) wins. Trademark marks are stripped from Plaid's fallback.
 const cleanIssuerName = v => String(v || '').replace(/[®™℠]/g, '').replace(/([a-z])SM\b/g, '$1').replace(/\s{2,}/g, ' ').trim();
@@ -1141,14 +1176,14 @@ document.addEventListener('click', e => {
     return syncToggleAll(scope);
   }
   const head = e.target.closest('.group-head');
-  if (!head || e.target.closest('[data-reconnect]')) return;
+  if (!head || e.target.closest('[data-reconnect], .pay-link')) return;
   const g = head.closest('.group');
   setGroup(g, g.dataset.collapsed !== 'true');
   syncToggleAll(g.dataset.scope);
 });
 document.addEventListener('keydown', e => {
   const head = e.target.closest?.('.group-head');
-  if (!head || (e.key !== 'Enter' && e.key !== ' ')) return;
+  if (!head || e.target.closest('.pay-link') || (e.key !== 'Enter' && e.key !== ' ')) return;
   e.preventDefault();
   const g = head.closest('.group');
   setGroup(g, g.dataset.collapsed !== 'true');
@@ -1162,7 +1197,7 @@ function cardRow(c) {
       <div class="c-name">
         <div class="inst">${esc(c.institution_name || '')}</div>
         <div class="name">${esc(displayName(c))}</div>
-        <div class="mask">•••• ${esc(c.mask || '')}${tagBadge(c)} <span class="sm-only">${dueBadge(c)}</span></div>
+        <div class="mask">•••• ${esc(c.mask || '')}${tagBadge(c)} <span class="sm-only">${dueBadge(c)} ${payLink(c)}</span></div>
         ${c.error_code ? `<div class="alert"><span>Sync error: ${esc(c.error_code)}</span>
           <button data-reconnect="${esc(c.item_id)}">Reconnect</button></div>` : ''}
       </div>
@@ -1175,8 +1210,8 @@ function cardRow(c) {
       <div class="c-due">
         <div class="cell-label">Next due</div>
         ${billedToPrimary(c)
-          ? `<div class="due-line" style="font-weight:500">Billed to the primary card</div><div class="mini muted">Shares the main account's statement</div>`
-          : `<div class="due-line">${fmtDate(c.next_due_date)} ${dueBadge(c)}</div>
+          ? `<div class="due-line wrap" style="font-weight:500">Billed to the primary card ${payLink(c)}</div><div class="mini muted">Shares the main account's statement</div>`
+          : `<div class="due-line wrap"><span class="nowrap">${fmtDate(c.next_due_date)}</span> ${dueBadge(c)} ${payLink(c)}</div>
              <div class="mini muted num">Min ${money(c.minimum_payment)} · Stmt ${money(c.last_statement_balance)}</div>`}
       </div>
       <div class="c-spend">
@@ -1198,7 +1233,7 @@ function cardGroupHead(issuer, cs) {
   return `
     <div class="stack" style="--n:${shown.length}" aria-hidden="true">${shown.map((c, i) => `<div class="stack-item" style="--i:${i}">${cardArt(c)}</div>`).join('')}
       ${cs.length > 4 ? `<span class="more">+${cs.length - 4}</span>` : ''}</div>
-    <div class="c-name"><div class="g-title">${esc(issuer)}</div>
+    <div class="c-name"><div class="g-title" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">${esc(issuer)} ${payLink(cs[0], { urgent: cs.some(payUrgent) })}</div>
       <div class="g-sub">${cs.length} card${cs.length === 1 ? '' : 's'}${tagMix(cs)}${cs.some(c => c.error_code) ? ' · <span class="neg">sync error</span>' : ''}</div></div>
     <div class="c-bal"><div class="cell-label hide-sm">Combined balance</div><div class="bal num">${money(bal)}</div>
       <div class="bar ${utilCls(pct)}"><span style="width:${Math.max(0, Math.min(pct, 100)).toFixed(1)}%"></span></div>
@@ -1228,11 +1263,13 @@ function renderCards() {
 $('#cards').addEventListener('click', e => {
   const rc = e.target.closest('[data-reconnect]');
   if (rc) { e.stopPropagation(); return openLink({ itemId: rc.dataset.reconnect }, rc); }
+  if (e.target.closest('.pay-link')) return;
   const card = e.target.closest('.card');
   if (card) location.hash = 'card/' + card.dataset.id;
 });
 $('#cards').addEventListener('keydown', e => {
   const card = e.target.closest('.card');
+  if (e.target.closest('.pay-link')) return;
   if (card && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); location.hash = 'card/' + card.dataset.id; }
 });
 
@@ -1297,7 +1334,8 @@ async function loadDetail(id, { keepView = false } = {}) {
   const nextLabel = billedToPrimary(c) ? 'Billed to primary' : fmtDate(c.next_due_date);
   $('#d-stats').innerHTML = `
     <div class="stat"><div class="label">Next payment</div><div class="value">${nextLabel}</div>
-      <div class="sub">${billedToPrimary(c) ? "Shares the main account's statement" : dueBadge(c) + stmtRemainingNote(c)}</div></div>
+      <div class="sub">${billedToPrimary(c) ? "Shares the main account's statement" : dueBadge(c) + stmtRemainingNote(c)}</div>
+      ${paySite(c) ? `<div style="margin-top:8px">${payLink(c, { text: `Sign in to ${paySite(c).label}` })}</div>` : ''}</div>
     <div class="stat"><div class="label">Statement balance</div><div class="value num">${money(c.last_statement_balance)}</div>
       <div class="sub num">Min ${money(c.minimum_payment)}${c.last_statement_date ? ' · Closed ' + fmtDate(c.last_statement_date) : ''}</div></div>
     <div class="stat"><div class="label">Last payment</div><div class="value num">${lastPay ? money(c.last_payment_amount) : '—'}</div>
@@ -1548,10 +1586,10 @@ function renderOverview() {
 // What needs action, at the top of the page: overdue or imminent payments, broken connections, stale data.
 function renderAttention() {
   const out = [];
-  for (const c of cards.filter(isOverdue)) out.push(['bad', `<a href="#card/${esc(c.account_id)}">${esc(displayName(c))}</a> is overdue · minimum ${money(c.minimum_payment)}`]);
+  for (const c of cards.filter(isOverdue)) out.push(['bad', `<a href="#card/${esc(c.account_id)}">${esc(displayName(c))}</a> is overdue · minimum ${money(c.minimum_payment)}`, payLink(c, { text: 'Pay now' })]);
   for (const c of cards.filter(c => !isOverdue(c) && hasPaymentDue(c, 3)).sort((a, b) => a.next_due_date.localeCompare(b.next_due_date))) {
     const d = daysUntil(c.next_due_date);
-    out.push(['warn', `<a href="#card/${esc(c.account_id)}">${esc(displayName(c))}</a> due ${d === 0 ? 'today' : d === 1 ? 'tomorrow' : 'in ' + d + ' days'} · statement <span class="num">${money(c.last_statement_balance)}</span>`]);
+    out.push(['warn', `<a href="#card/${esc(c.account_id)}">${esc(displayName(c))}</a> due ${d === 0 ? 'today' : d === 1 ? 'tomorrow' : 'in ' + d + ' days'} · statement <span class="num">${money(c.last_statement_balance)}</span>`, payLink(c, { text: 'Pay now' })]);
   }
   for (const i of (acctData.items || []).filter(i => i.error_code)) {
     out.push(['bad', `<strong>${esc(i.institution_name || 'A connection')}</strong> ${i.error_code === 'ITEM_LOGIN_REQUIRED' ? 'needs you to sign in again' : 'has a sync error (' + esc(i.error_code) + ')'}; its balances are from ${i.last_synced ? relTime(i.last_synced) : 'before the error'}.`,
@@ -1577,22 +1615,24 @@ function renderUpcoming(cash) {
   const cover = stmt ? cash / stmt : null;
   $('#ov-upcoming').innerHTML = `<div class="panel-title"><span>Upcoming card payments · next 30 days</span>
       <span class="muted num" style="font-weight:400;font-size:13px">${cover == null ? '' : `Cash covers statement balances ${cover >= 10 ? Math.floor(cover) : cover.toFixed(1)}×`}</span></div>
-    <div class="scroll-x"><table class="upcoming"><thead><tr><th class="hide-sm">Due</th><th>Card</th><th class="amt">Statement</th><th class="amt hide-sm">Minimum</th><th class="amt hide-sm">Current balance</th></tr></thead>
+    <div class="scroll-x"><table class="upcoming"><thead><tr><th class="hide-sm">Due</th><th>Card</th><th class="amt">Statement</th><th class="amt hide-sm">Minimum</th><th class="amt hide-sm">Current balance</th><th><span class="sr-only">Pay</span></th></tr></thead>
     <tbody>${due.map(c => `<tr class="click-row" data-card="${esc(c.account_id)}" tabindex="0" role="link" aria-label="${esc(displayName(c))}, open card">
         <td class="num hide-sm"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">${fmtDate(c.next_due_date)} ${dueBadge(c)}</div></td>
         <td class="up-card"><div class="up-name">${esc(displayName(c))}</div>
           <div class="muted up-sub">${esc(c.institution_name || '')}${c.mask ? ' ••' + esc(c.mask) : ''}</div>
           <div class="sm-block up-when">${fmtDate(c.next_due_date)} ${dueBadge(c)}</div></td>
         <td class="amt num">${money(c.last_statement_balance)}</td><td class="amt num hide-sm">${money(c.minimum_payment)}</td>
-        <td class="amt num hide-sm">${money(c.current_balance)}</td></tr>`).join('')}
+        <td class="amt num hide-sm">${money(c.current_balance)}</td><td class="pay-cell">${payLink(c)}</td></tr>`).join('')}
       <tr class="sum"><td class="hide-sm"></td><td>Total · ${due.length} card${due.length === 1 ? '' : 's'}</td><td class="amt num">${money(stmt)}</td>
-        <td class="amt num hide-sm">${money(min)}</td><td class="amt num hide-sm">${money(sum(due, c => c.current_balance))}</td></tr></tbody></table></div>`;
+        <td class="amt num hide-sm">${money(min)}</td><td class="amt num hide-sm">${money(sum(due, c => c.current_balance))}</td><td></td></tr></tbody></table></div>`;
 }
 $('#ov-upcoming').addEventListener('click', e => {
+  if (e.target.closest('.pay-link')) return;
   const r = e.target.closest('[data-card]');
   if (r) location.hash = 'card/' + r.dataset.card;
 });
 $('#ov-upcoming').addEventListener('keydown', e => {
+  if (e.target.closest('.pay-link')) return;
   const r = e.target.closest('[data-card]');
   if (r && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); location.hash = 'card/' + r.dataset.card; }
 });
