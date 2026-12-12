@@ -197,6 +197,21 @@
   .conn .actions { display: flex; gap: 6px; justify-content: flex-end; flex-wrap: wrap; }
   .conn .actions button { padding: 4px 10px; font-size: 13px; }
   .status-ok { color: var(--good); } .status-bad { color: var(--bad); } .status-wait { color: var(--warn); }
+  /* connections: each login expands to the cards and accounts it feeds */
+  .conn tr.conn-row { cursor: pointer; }
+  .conn tr.conn-row:hover td { background: color-mix(in srgb, var(--accent) 4%, transparent); }
+  .conn .conn-inst { display: flex; align-items: flex-start; gap: 8px; }
+  .conn .conn-toggle { border: 0; background: none; padding: 0 2px; font-size: 18px; line-height: 1.2; color: var(--muted); cursor: pointer;
+    transition: transform .2s ease; }
+  .conn .conn-toggle[aria-expanded="true"] { transform: rotate(90deg); }
+  .conn .conn-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+  .conn .conn-sum { font-size: 12.5px; color: var(--muted); margin-top: 2px; }
+  .conn tr.conn-detail > td { padding-top: 0; }
+  .conn .conn-accts { list-style: none; margin: 0 0 4px 26px; padding: 0; display: flex; flex-direction: column; gap: 2px; border-left: 2px solid var(--line); }
+  .conn .conn-accts li a { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 5px 10px;
+    border-radius: 8px; color: var(--text); text-decoration: none; font-size: 13.5px; }
+  .conn .conn-accts li a:hover, .conn .conn-accts li a:focus-visible { background: color-mix(in srgb, var(--accent) 7%, transparent); outline: none; }
+  .conn .conn-accts .k { color: var(--muted); font-size: 12.5px; }
   .panel-title { padding: 12px 14px; border-bottom: 1px solid var(--line); font-weight: 600; display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
   .panel + .panel, .panel + .group-title { margin-top: 16px; }
   .ticker { font-weight: 650; }
@@ -1704,24 +1719,67 @@ $('#ov-chart').addEventListener('click', e => {
   renderChart(acctData.history);
 });
 const KIND_LABEL = { cards: 'Cards', cash: 'Bank', investments: 'Investments' };
+// Which cards and accounts each connection (Plaid item) feeds, so two logins at the same bank can be told apart.
+function connAccounts(itemId) {
+  const seen = new Set(), out = [];
+  for (const c of cards.filter(c => c.item_id === itemId)) {
+    seen.add(c.account_id);
+    out.push({ name: displayName(c), mask: c.mask, kind: 'Card', bal: c.current_balance, neg: true, tagged: c, href: '#card/' + c.account_id });
+  }
+  for (const a of acctData.accounts.filter(a => a.item_id === itemId && !seen.has(a.account_id))) {
+    out.push({ name: acctName(a), mask: a.mask, kind: subtypeLabel(a.subtype) || titleCase(a.type || 'Account'),
+      bal: a.type === 'loan' ? -a.current_balance : a.current_balance, tagged: a, href: '#account/' + a.account_id });
+  }
+  return out;
+}
+const connLabel = x => `${x.name}${x.mask ? ' ••' + x.mask : ''}`;
+function connSummary(list) {
+  if (!list.length) return 'No accounts shared yet';
+  const shown = list.slice(0, 3).map(connLabel).join(', ');
+  return list.length > 3 ? `${shown} +${list.length - 3} more` : shown;
+}
+let connOpen = (() => { try { return new Set(JSON.parse(localStorage.getItem('groups:conn-open') || '[]')); } catch { return new Set(); } })();
 function renderConnections() {
   const items = [...acctData.items].sort((a, b) => String(a.institution_name).localeCompare(String(b.institution_name)));
   $('#ov-conn-count').textContent = `${items.length} of 10 included in Plaid's trial plan`;
   $('#ov-conn').innerHTML = items.map(i => {
     const kind = i.kind || 'cards';
+    const list = connAccounts(i.item_id);
+    const open = connOpen.has(i.item_id);
+    const detailId = 'conn-d-' + String(i.item_id).replace(/[^A-Za-z0-9_-]/g, '');
     const status = i.error_code ? `<span class="status-bad">${esc(i.error_code === 'ITEM_LOGIN_REQUIRED' ? 'Sign-in expired' : i.error_code)}</span>`
       : i.last_synced ? '<span class="status-ok">Connected</span>' : '<span class="status-wait">Waiting for first sync</span>';
-    return `<tr><td><strong>${esc(i.institution_name || 'Unknown')}</strong></td><td class="hide-sm muted">${KIND_LABEL[kind] || kind}</td>
+    const detail = `<tr class="conn-detail" id="${detailId}"${open ? '' : ' hidden'}><td colspan="5">${list.length
+      ? `<ul class="conn-accts">${list.map(x => `<li><a href="${esc(x.href)}"><span>${esc(x.name)}${x.mask ? ` <span class="muted">••${esc(x.mask)}</span>` : ''}${tagBadge(x.tagged)}
+          <span class="k"> · ${esc(x.kind)}</span></span><span class="num">${x.neg && x.bal ? '−' + money(x.bal) : signed(x.bal)}</span></a></li>`).join('')}</ul>`
+      : '<p class="note" style="margin:0 0 4px 26px">No accounts from this login yet. Use Add accounts to share them.</p>'}</td></tr>`;
+    return `<tr class="conn-row" data-conn="${esc(i.item_id)}"><td><div class="conn-inst">
+        <button class="conn-toggle" data-conn-toggle="${esc(i.item_id)}" aria-expanded="${open}" aria-controls="${detailId}"
+          aria-label="Show accounts for this ${esc(i.institution_name || '')} connection">›</button>
+        <div><strong>${esc(i.institution_name || 'Unknown')}</strong>
+          <div class="conn-sum">${plural(list.length, 'account')} · ${esc(connSummary(list))}</div></div></div></td>
+      <td class="hide-sm muted">${KIND_LABEL[kind] || kind}</td>
       <td>${status}</td><td class="hide-sm muted num" title="${i.last_synced ? esc(new Date(i.last_synced).toLocaleString()) : ''}">${i.last_synced ? relTime(i.last_synced) : '—'}</td>
       <td><div class="actions">${kind !== 'investments' ? `<button data-add-accounts="${esc(i.item_id)}" title="Share more accounts (e.g. checking or savings) from this bank">Add accounts</button>` : ''}
-        ${i.error_code ? `<button data-reconnect="${esc(i.item_id)}">Reconnect</button>` : ''}</div></td></tr>`;
+        ${i.error_code ? `<button data-reconnect="${esc(i.item_id)}">Reconnect</button>` : ''}</div></td></tr>${detail}`;
   }).join('') || '<tr><td colspan="5" class="muted">Nothing linked yet.</td></tr>';
+}
+function toggleConn(itemId) {
+  const row = [...document.querySelectorAll('#ov-conn tr.conn-row')].find(r => r.dataset.conn === itemId); if (!row) return;
+  const btn = row.querySelector('.conn-toggle'), detail = document.getElementById(btn.getAttribute('aria-controls'));
+  const open = btn.getAttribute('aria-expanded') !== 'true';
+  btn.setAttribute('aria-expanded', String(open)); detail.hidden = !open;
+  open ? connOpen.add(itemId) : connOpen.delete(itemId);
+  try { localStorage.setItem('groups:conn-open', JSON.stringify([...connOpen])); } catch {}
 }
 $('#ov-conn').addEventListener('click', e => {
   const add = e.target.closest('[data-add-accounts]');
   if (add) return confirmAddAccounts(add.dataset.addAccounts, add);
   const rc = e.target.closest('[data-reconnect]');
   if (rc) return openLink({ itemId: rc.dataset.reconnect }, rc);
+  if (e.target.closest('a')) return;
+  const row = e.target.closest('tr.conn-row');
+  if (row) toggleConn(row.dataset.conn);
 });
 
 // ---------- cash ----------
