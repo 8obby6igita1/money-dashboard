@@ -50,6 +50,17 @@ project (adds `BLOB_READ_WRITE_TOKEN`), then redeploy. Until then the function a
   - Past `balance_history` snapshots are kept either way so the net worth chart's history doesn't change.
   - Backend: `n8n/build_remove_nodes.py` generates the nodes; endpoints `remove-item`, `remove-account`,
     `restore-account`, `excluded`.
+- **Benefits tab** (`benefits.js`, modeled on the Kudos Benefits Tracker): four sections.
+  - *Benefits tracker:* card picker (All cards or one card), year arrows (this year and last), a summary per card with a
+    Redeemed / Annual fee / Benefits value meter and a "money's worth" verdict, credits sorted by soonest deadline with
+    progress bars and per-period dots. Tapping a credit opens steps, a redeem link, the matched transactions, a
+    "How much did you use?" amount editor (any period this year), and enrolled / used / not relevant switches.
+  - *Best card:* type a merchant to rank your cards (credits still open for that merchant rank first), a category
+    cheatsheet, and the missed-rewards table.
+  - *Offers & bonuses:* welcome bonus spend tracking and card-linked offers you add by hand; spend and credits are
+    matched by merchant name on that card.
+  - *Protections:* insurance-style coverage per card from `protections` in `benefits-catalog.json`.
+  - State lives in the benefits-api `state` document: `enrolled`, `used`, `amounts`, `dismissed`, `relevant`, `offers`, `bonuses`.
 - **Privacy mode** (eye button, or `H`) blurs every amount; the choice is remembered per browser.
 
 ## Keyboard shortcuts

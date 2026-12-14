@@ -88,7 +88,8 @@
             "type": "credit",
             "creditRe": "travel credit|TRAVEL CREDIT"
           },
-          "how": "Charge any travel (airfare, hotel, Uber/Lyft rides, parking, tolls) to the Reserve until $300 is reimbursed. Automatic."
+          "how": "Charge any travel (airfare, hotel, Uber/Lyft rides, parking, tolls) to the Reserve until $300 is reimbursed. Automatic.",
+          "domain": "chase.com"
         },
         {
           "id": "csr-stubhub",
@@ -101,7 +102,9 @@
             "type": "credit",
             "creditRe": "StubHub|viagogo"
           },
-          "how": "Activate in the Chase app first, then buy StubHub or viagogo tickets with the Reserve. $150 Jan to Jun and $150 Jul to Dec."
+          "how": "Activate in the Chase app first, then buy StubHub or viagogo tickets with the Reserve. $150 Jan to Jun and $150 Jul to Dec.",
+          "domain": "stubhub.com",
+          "url": "https://www.stubhub.com"
         },
         {
           "id": "csr-dining",
@@ -113,7 +116,9 @@
             "type": "credit",
             "creditRe": "Exclusive Tables|OpenTable|DINING CREDIT"
           },
-          "how": "Book a restaurant in the Sapphire Reserve Exclusive Tables program on OpenTable and pay with the Reserve. $150 Jan to Jun and $150 Jul to Dec."
+          "how": "Book a restaurant in the Sapphire Reserve Exclusive Tables program on OpenTable and pay with the Reserve. $150 Jan to Jun and $150 Jul to Dec.",
+          "domain": "opentable.com",
+          "url": "https://www.opentable.com"
         },
         {
           "id": "csr-edit",
@@ -126,7 +131,8 @@
             "creditRe": "The Edit|EDIT CREDIT|CHASE TRAVEL CREDIT"
           },
           "how": "Prepay a 2+ night stay at a property in The Edit through Chase Travel. Up to $250 per booking, $500 per calendar year, plus property credit and breakfast.",
-          "optional": true
+          "optional": true,
+          "domain": "chase.com"
         },
         {
           "id": "csr-selecthotels",
@@ -139,7 +145,8 @@
             "type": "credit",
             "creditRe": "HOTEL CREDIT|Chase Travel"
           },
-          "how": "Prepay a 2+ night stay at a qualifying brand through Chase Travel. Booking must be made by Dec 31, 2026. Direct bookings do not count."
+          "how": "Prepay a 2+ night stay at a qualifying brand through Chase Travel. Booking must be made by Dec 31, 2026. Direct bookings do not count.",
+          "domain": "chase.com"
         },
         {
           "id": "csr-doordash",
@@ -151,7 +158,9 @@
             "type": "spend",
             "spendRe": "DoorDash"
           },
-          "how": "Activate complimentary DashPass with the Reserve. Promos apply in the DoorDash app at checkout: one $15 restaurant order and two $10 grocery, convenience or retail orders per month."
+          "how": "Activate complimentary DashPass with the Reserve. Promos apply in the DoorDash app at checkout: one $15 restaurant order and two $10 grocery, convenience or retail orders per month.",
+          "domain": "doordash.com",
+          "url": "https://www.doordash.com"
         },
         {
           "id": "csr-lyft",
@@ -165,7 +174,9 @@
             "spendRe": "Lyft"
           },
           "how": "Add the Reserve as payment in the Lyft app. $10 applied automatically on a ride each month.",
-          "optional": true
+          "optional": true,
+          "domain": "lyft.com",
+          "url": "https://www.lyft.com"
         },
         {
           "id": "csr-peloton",
@@ -179,7 +190,9 @@
             "creditRe": "Peloton"
           },
           "how": "Activate, then pay a Peloton membership with the Reserve. Only worth it if you already use Peloton.",
-          "optional": true
+          "optional": true,
+          "domain": "onepeloton.com",
+          "url": "https://www.onepeloton.com"
         },
         {
           "id": "csr-apple",
@@ -190,7 +203,9 @@
           "track": {
             "type": "manual"
           },
-          "how": "Activate both subscriptions through the Chase benefits page. If the family already pays Apple for TV+ or Music, switch those to the Chase-provided ones."
+          "how": "Activate both subscriptions through the Chase benefits page. If the family already pays Apple for TV+ or Music, switch those to the Chase-provided ones.",
+          "domain": "apple.com",
+          "url": "https://tv.apple.com"
         },
         {
           "id": "csr-ge",
@@ -203,7 +218,9 @@
             "type": "credit",
             "creditRe": "Global Entry|TSA|NEXUS|IDEMIA|Telos"
           },
-          "how": "Pay one application fee with the Reserve every 4 years. It can be for a family member."
+          "how": "Pay one application fee with the Reserve every 4 years. It can be for a family member.",
+          "domain": "cbp.gov",
+          "url": "https://ttp.cbp.dhs.gov"
         },
         {
           "id": "csr-ihg",
@@ -215,7 +232,9 @@
           "track": {
             "type": "manual"
           },
-          "how": "Enroll through Chase benefits. Room upgrades and late checkout at IHG properties."
+          "how": "Enroll through Chase benefits. Room upgrades and late checkout at IHG properties.",
+          "domain": "ihg.com",
+          "url": "https://www.ihg.com"
         },
         {
           "id": "csr-75k",
@@ -229,7 +248,8 @@
             "window": "calendar"
           },
           "how": "Only reachable if most household spend moves to the Reserve. Shown for progress only.",
-          "optional": true
+          "optional": true,
+          "domain": "chase.com"
         }
       ],
       "perks": [
@@ -242,6 +262,53 @@
       "sources": [
         "https://creditcards.chase.com/rewards-credit-cards/sapphire/reserve",
         "https://account.chase.com/sapphire/benefits"
+      ],
+      "protections": [
+        {
+          "icon": "car",
+          "name": "Primary rental car coverage",
+          "detail": "Up to $75,000 theft and collision damage. Decline the rental counter CDW and pay with the Reserve."
+        },
+        {
+          "icon": "plane",
+          "name": "Trip cancellation / interruption",
+          "detail": "Up to $10,000 per person, $20,000 per trip, for covered reasons such as illness or severe weather."
+        },
+        {
+          "icon": "clock",
+          "name": "Trip delay",
+          "detail": "Delays of 6+ hours or an overnight stay: up to $500 per ticket for meals, lodging and essentials."
+        },
+        {
+          "icon": "bag",
+          "name": "Baggage delay",
+          "detail": "Bags delayed 6+ hours: up to $100 a day for 5 days."
+        },
+        {
+          "icon": "bag",
+          "name": "Lost luggage",
+          "detail": "Up to $3,000 per passenger for checked or carry-on bags."
+        },
+        {
+          "icon": "shield",
+          "name": "Purchase protection",
+          "detail": "120 days against damage or theft, up to $10,000 per claim and $50,000 per account per year."
+        },
+        {
+          "icon": "shield",
+          "name": "Extended warranty",
+          "detail": "Adds 1 year to U.S. warranties of 3 years or less."
+        },
+        {
+          "icon": "shield",
+          "name": "Return protection",
+          "detail": "Refund for eligible items the store won't take back within 90 days, up to $500 per item."
+        },
+        {
+          "icon": "med",
+          "name": "Emergency evacuation",
+          "detail": "Up to $100,000 for medical evacuation on trips of 5 to 60 days."
+        }
       ]
     },
     {
@@ -278,7 +345,9 @@
             "spendRe": "Alaska Air|United Air|Delta|Southwest|JetBlue|American Air|Hawaiian",
             "note": "fees only (bags, seats), not airfare"
           },
-          "how": "The basic cardmember selects one airline at americanexpress.com/airlinechoice. Bag fees, seat fees and similar charges on any card on the account are reimbursed, airfare is not. Alaska or United fits your flying."
+          "how": "The basic cardmember selects one airline at americanexpress.com/airlinechoice. Bag fees, seat fees and similar charges on any card on the account are reimbursed, airfare is not. Alaska or United fits your flying.",
+          "domain": "americanexpress.com",
+          "url": "https://global.americanexpress.com/card-benefits/view-all"
         },
         {
           "id": "plat-hotel",
@@ -291,7 +360,9 @@
             "type": "credit",
             "creditRe": "AMEX FINE HOTELS|AMEX HOTEL COLLECTN|HotelCredit"
           },
-          "how": "Prepay an FHR or Hotel Collection stay (2-night minimum, FHR too from Jan 1, 2027) on AmexTravel.com. $300 Jan to Jun and $300 Jul to Dec, one pool across all cards on the account. Additional cardmembers can book."
+          "how": "Prepay an FHR or Hotel Collection stay (2-night minimum, FHR too from Jan 1, 2027) on AmexTravel.com. $300 Jan to Jun and $300 Jul to Dec, one pool across all cards on the account. Additional cardmembers can book.",
+          "domain": "amextravel.com",
+          "url": "https://www.amextravel.com"
         },
         {
           "id": "plat-resy",
@@ -303,7 +374,9 @@
           "track": {
             "type": "manual"
           },
-          "how": "Enroll, then dine at any U.S. Resy restaurant (no reservation needed) and pay with a Platinum card on the account. $100 per quarter."
+          "how": "Enroll, then dine at any U.S. Resy restaurant (no reservation needed) and pay with a Platinum card on the account. $100 per quarter.",
+          "domain": "resy.com",
+          "url": "https://resy.com"
         },
         {
           "id": "plat-digital",
@@ -316,7 +389,9 @@
             "type": "spend",
             "spendRe": "Disney|Hulu|ESPN|Peacock|Paramount|YouTube|New York Times|NYTimes|WSJ|Wall Street Journal"
           },
-          "how": "Enroll, then pay Disney+, Hulu, ESPN, Peacock, Paramount+, YouTube Premium/TV, NYT or WSJ directly with a Platinum card. Your YouTube and Disney charges already qualify."
+          "how": "Enroll, then pay Disney+, Hulu, ESPN, Peacock, Paramount+, YouTube Premium/TV, NYT or WSJ directly with a Platinum card. Your YouTube and Disney charges already qualify.",
+          "domain": "disneyplus.com",
+          "url": "https://global.americanexpress.com/card-benefits/view-all"
         },
         {
           "id": "plat-walmartplus",
@@ -329,7 +404,9 @@
             "type": "spend",
             "spendRe": "Walmart\\+|WMT PLUS|Walmart Plus"
           },
-          "how": "Pay a monthly (not annual) Walmart+ membership with a Platinum card. Covers the full $12.95 plus tax. Worth it even without store trips: free walmart.com delivery and a Paramount+ or Peacock plan."
+          "how": "Pay a monthly (not annual) Walmart+ membership with a Platinum card. Covers the full $12.95 plus tax. Worth it even without store trips: free walmart.com delivery and a Paramount+ or Peacock plan.",
+          "domain": "walmart.com",
+          "url": "https://www.walmart.com/plus"
         },
         {
           "id": "plat-clear",
@@ -342,7 +419,9 @@
             "type": "spend",
             "spendRe": "CLEAR"
           },
-          "how": "Pay CLEAR+ with any card on the account. Your $344 CLEAR charge qualifies up to the cap."
+          "how": "Pay CLEAR+ with any card on the account. Your $344 CLEAR charge qualifies up to the cap.",
+          "domain": "clearme.com",
+          "url": "https://www.clearme.com"
         },
         {
           "id": "plat-lulu",
@@ -356,7 +435,9 @@
             "spendRe": "lululemon"
           },
           "how": "Enroll, then buy at U.S. lululemon stores or lululemon.com (not outlets). $75 per quarter.",
-          "optional": true
+          "optional": true,
+          "domain": "lululemon.com",
+          "url": "https://shop.lululemon.com"
         },
         {
           "id": "plat-uber",
@@ -369,7 +450,12 @@
           "track": {
             "type": "manual"
           },
-          "how": "Basic cardmember only: lands in the basic cardmember's Uber account. Use it for household Uber or Uber Eats orders from that account."
+          "how": "Basic cardmember only: lands in the basic cardmember's Uber account. Use it for household Uber or Uber Eats orders from that account.",
+          "domain": "uber.com",
+          "url": "https://www.uber.com",
+          "periodValues": {
+            "12": 35
+          }
         },
         {
           "id": "plat-uberone",
@@ -382,7 +468,9 @@
           "track": {
             "type": "manual"
           },
-          "how": "Basic cardmember pays an auto-renewing Uber One membership with the Platinum."
+          "how": "Basic cardmember pays an auto-renewing Uber One membership with the Platinum.",
+          "domain": "uber.com",
+          "url": "https://www.uber.com"
         },
         {
           "id": "plat-equinox",
@@ -396,7 +484,9 @@
             "spendRe": "Equinox"
           },
           "how": "Only if you'd use Equinox+ or a club. Low priority.",
-          "optional": true
+          "optional": true,
+          "domain": "equinox.com",
+          "url": "https://www.equinox.com"
         },
         {
           "id": "plat-oura",
@@ -410,7 +500,9 @@
             "spendRe": "Oura"
           },
           "how": "Ring purchase only, not the subscription.",
-          "optional": true
+          "optional": true,
+          "domain": "ouraring.com",
+          "url": "https://ouraring.com"
         },
         {
           "id": "plat-airbnbexp",
@@ -423,7 +515,9 @@
             "type": "manual"
           },
           "how": "Unlocked by a prepaid Airbnb Luxe stay (2+ nights) booked on AmexTravel.com.",
-          "optional": true
+          "optional": true,
+          "domain": "airbnb.com",
+          "url": "https://www.airbnb.com/experiences"
         },
         {
           "id": "plat-ge",
@@ -436,7 +530,9 @@
             "type": "credit",
             "creditRe": "Global Entry|TSA|IDEMIA|Telos"
           },
-          "how": "Each additional Platinum card gets its own reimbursement. Charge the fee on your 7016 card."
+          "how": "Each additional Platinum card gets its own reimbursement. Charge the fee on your 7016 card.",
+          "domain": "cbp.gov",
+          "url": "https://ttp.cbp.dhs.gov"
         },
         {
           "id": "plat-status",
@@ -447,7 +543,9 @@
           "track": {
             "type": "manual"
           },
-          "how": "Enroll from your own Amex login under Benefits. You stay at Marriott properties and rent from National and Enterprise."
+          "how": "Enroll from your own Amex login under Benefits. You stay at Marriott properties and rent from National and Enterprise.",
+          "domain": "americanexpress.com",
+          "url": "https://global.americanexpress.com/card-benefits/view-all"
         }
       ],
       "perks": [
@@ -459,6 +557,48 @@
       "sources": [
         "https://www.americanexpress.com/us/credit-cards/card/platinum/",
         "https://www.americanexpress.com/en-us/account/get-started/additional-card-member/platinum"
+      ],
+      "protections": [
+        {
+          "icon": "car",
+          "name": "Car rental loss and damage",
+          "detail": "Secondary coverage when you decline the CDW and pay with the card."
+        },
+        {
+          "icon": "plane",
+          "name": "Trip cancellation / interruption",
+          "detail": "Up to $10,000 per trip, $20,000 per 12 months, for covered reasons."
+        },
+        {
+          "icon": "clock",
+          "name": "Trip delay",
+          "detail": "Delays of 6+ hours: up to $500 per trip, 2 claims per 12 months."
+        },
+        {
+          "icon": "phone",
+          "name": "Cell phone protection",
+          "detail": "Pay your monthly phone bill with the card: up to $800 per claim, $50 deductible, 2 claims per 12 months."
+        },
+        {
+          "icon": "bag",
+          "name": "Baggage insurance",
+          "detail": "Up to $2,000 carry-on and $3,000 checked when the fare is paid with the card."
+        },
+        {
+          "icon": "shield",
+          "name": "Purchase protection",
+          "detail": "90 days against damage or theft, up to $10,000 per item."
+        },
+        {
+          "icon": "shield",
+          "name": "Extended warranty",
+          "detail": "Up to 1 extra year on U.S. warranties of 5 years or less."
+        },
+        {
+          "icon": "shield",
+          "name": "Return protection",
+          "detail": "Up to $300 per item within 90 days if the store won't take it back."
+        }
       ]
     },
     {
@@ -493,7 +633,9 @@
             "threshold": 6000,
             "window": "anniversary"
           },
-          "how": "Spend $6,000 on this card between annual fees to get a companion ticket for $99 plus taxes on Alaska or Hawaiian. Moving Alaska airfare and some everyday spend here hits it."
+          "how": "Spend $6,000 on this card between annual fees to get a companion ticket for $99 plus taxes on Alaska or Hawaiian. Moving Alaska airfare and some everyday spend here hits it.",
+          "domain": "alaskaair.com",
+          "url": "https://www.alaskaair.com"
         },
         {
           "id": "atmos-bag",
@@ -504,7 +646,9 @@
           "track": {
             "type": "manual"
           },
-          "how": "Only applies when the Alaska/Hawaiian ticket is paid with this card. A family of 5 saves up to $350 per round trip."
+          "how": "Only applies when the Alaska/Hawaiian ticket is paid with this card. A family of 5 saves up to $350 per round trip.",
+          "domain": "alaskaair.com",
+          "url": "https://www.alaskaair.com"
         },
         {
           "id": "atmos-inflight",
@@ -516,7 +660,8 @@
             "type": "credit",
             "creditRe": "IN FLIGHT PURCHASE REBATE"
           },
-          "how": "Pay for food and Wi-Fi on Alaska flights with this card."
+          "how": "Pay for food and Wi-Fi on Alaska flights with this card.",
+          "domain": "alaskaair.com"
         }
       ],
       "perks": [
@@ -556,7 +701,9 @@
           "track": {
             "type": "manual"
           },
-          "how": "Pay the United ticket with the Explorer. Your $3,800 of United airfare this year went on the Platinum, which gives no free bags."
+          "how": "Pay the United ticket with the Explorer. Your $3,800 of United airfare this year went on the Platinum, which gives no free bags.",
+          "domain": "united.com",
+          "url": "https://www.united.com"
         },
         {
           "id": "ux-club",
@@ -567,7 +714,9 @@
           "track": {
             "type": "manual"
           },
-          "how": "Deposited to MileagePlus each anniversary."
+          "how": "Deposited to MileagePlus each anniversary.",
+          "domain": "united.com",
+          "url": "https://www.united.com"
         },
         {
           "id": "ux-rideshare",
@@ -579,7 +728,9 @@
             "type": "credit",
             "creditRe": "Rideshare|UBER CREDIT|LYFT CREDIT"
           },
-          "how": "Enroll, then put one Uber or Lyft ride a month on the Explorer. Your own Uber rides don't get Platinum Uber Cash, so this is free money."
+          "how": "Enroll, then put one Uber or Lyft ride a month on the Explorer. Your own Uber rides don't get Platinum Uber Cash, so this is free money.",
+          "domain": "uber.com",
+          "url": "https://www.uber.com"
         },
         {
           "id": "ux-instacart",
@@ -593,7 +744,9 @@
             "creditRe": "Instacart"
           },
           "how": "Order through Instacart with the Explorer. Skip it if you don't use Instacart.",
-          "optional": true
+          "optional": true,
+          "domain": "instacart.com",
+          "url": "https://www.instacart.com"
         },
         {
           "id": "ux-hotels",
@@ -606,7 +759,9 @@
             "creditRe": "United Hotels|UNITED HOTEL"
           },
           "how": "Prepay a stay through United Hotels with the Explorer, $50 back on each of the first two.",
-          "optional": true
+          "optional": true,
+          "domain": "united.com",
+          "url": "https://www.united.com"
         },
         {
           "id": "ux-10k",
@@ -620,7 +775,8 @@
             "window": "calendar"
           },
           "how": "Only if you route a lot of spend here.",
-          "optional": true
+          "optional": true,
+          "domain": "united.com"
         },
         {
           "id": "ux-ge",
@@ -633,7 +789,9 @@
             "type": "credit",
             "creditRe": "Global Entry|TSA|NEXUS|IDEMIA|Telos"
           },
-          "how": "Use for a family member's application."
+          "how": "Use for a family member's application.",
+          "domain": "cbp.gov",
+          "url": "https://ttp.cbp.dhs.gov"
         }
       ],
       "perks": [
@@ -643,6 +801,43 @@
       ],
       "sources": [
         "https://creditcards.chase.com/travel-credit-cards/united/united-explorer"
+      ],
+      "protections": [
+        {
+          "icon": "car",
+          "name": "Primary rental car coverage",
+          "detail": "Theft and collision damage up to the car's cash value. Decline the counter CDW."
+        },
+        {
+          "icon": "plane",
+          "name": "Trip cancellation / interruption",
+          "detail": "Up to $1,500 per person and $6,000 per trip."
+        },
+        {
+          "icon": "clock",
+          "name": "Trip delay",
+          "detail": "Delays of 12+ hours or overnight: up to $500 per ticket."
+        },
+        {
+          "icon": "bag",
+          "name": "Baggage delay",
+          "detail": "Bags delayed 6+ hours: up to $100 a day for 3 days."
+        },
+        {
+          "icon": "bag",
+          "name": "Lost luggage",
+          "detail": "Up to $3,000 per passenger."
+        },
+        {
+          "icon": "shield",
+          "name": "Purchase protection",
+          "detail": "120 days, up to $10,000 per claim."
+        },
+        {
+          "icon": "shield",
+          "name": "Extended warranty",
+          "detail": "Adds 1 year to U.S. warranties of 3 years or less."
+        }
       ]
     },
     {
@@ -674,7 +869,8 @@
           "track": {
             "type": "manual"
           },
-          "how": "Move points from Freedom Unlimited to the Reserve (free, instant). That turns 1.5x into 2.25 cents per dollar, the best everyday rate in your wallet. Its $500 limit is the constraint: ask Chase to move some of the Reserve's $28,800 line onto it."
+          "how": "Move points from Freedom Unlimited to the Reserve (free, instant). That turns 1.5x into 2.25 cents per dollar, the best everyday rate in your wallet. Its $500 limit is the constraint: ask Chase to move some of the Reserve's $28,800 line onto it.",
+          "domain": "chase.com"
         }
       ],
       "perks": [
@@ -682,6 +878,28 @@
       ],
       "sources": [
         "https://creditcards.chase.com/cash-back-credit-cards/freedom/unlimited"
+      ],
+      "protections": [
+        {
+          "icon": "plane",
+          "name": "Trip cancellation / interruption",
+          "detail": "Up to $1,500 per person and $6,000 per trip."
+        },
+        {
+          "icon": "car",
+          "name": "Rental car coverage",
+          "detail": "Secondary in the U.S., primary abroad. Decline the counter CDW."
+        },
+        {
+          "icon": "shield",
+          "name": "Purchase protection",
+          "detail": "120 days, up to $500 per claim."
+        },
+        {
+          "icon": "shield",
+          "name": "Extended warranty",
+          "detail": "Adds 1 year to U.S. warranties of 3 years or less."
+        }
       ]
     },
     {
@@ -710,7 +928,8 @@
           "track": {
             "type": "manual"
           },
-          "how": "Business points can move to the Reserve, which makes 1.5x worth 2.25 cents per dollar for business spend."
+          "how": "Business points can move to the Reserve, which makes 1.5x worth 2.25 cents per dollar for business spend.",
+          "domain": "chase.com"
         }
       ],
       "perks": [
@@ -719,6 +938,23 @@
       ],
       "sources": [
         "https://creditcards.chase.com/business-credit-cards/ink/unlimited"
+      ],
+      "protections": [
+        {
+          "icon": "car",
+          "name": "Rental car coverage",
+          "detail": "Primary when renting for business purposes. Decline the counter CDW."
+        },
+        {
+          "icon": "shield",
+          "name": "Purchase protection",
+          "detail": "120 days, up to $10,000 per claim."
+        },
+        {
+          "icon": "shield",
+          "name": "Extended warranty",
+          "detail": "Adds 1 year to U.S. warranties of 3 years or less."
+        }
       ]
     },
     {
@@ -751,7 +987,8 @@
           "track": {
             "type": "manual"
           },
-          "how": "3% at Amazon and Whole Foods. Personal Amazon orders ($4,400 this year) went on the Discover at 1%. Since the household has Prime, ask Chase to switch this card to the Prime Visa (no fee) for 5%. Business orders belong on the Prime Business Card."
+          "how": "3% at Amazon and Whole Foods. Personal Amazon orders ($4,400 this year) went on the Discover at 1%. Since the household has Prime, ask Chase to switch this card to the Prime Visa (no fee) for 5%. Business orders belong on the Prime Business Card.",
+          "domain": "amazon.com"
         }
       ],
       "perks": [],
@@ -796,7 +1033,8 @@
           "track": {
             "type": "manual"
           },
-          "how": "Certificate comes with the February statement and must be redeemed in person at a U.S. Costco warehouse by Dec 31 of that year, or it's forfeited. Check the Citi app under Rewards."
+          "how": "Certificate comes with the February statement and must be redeemed in person at a U.S. Costco warehouse by Dec 31 of that year, or it's forfeited. Check the Citi app under Rewards.",
+          "domain": "costco.com"
         }
       ],
       "perks": [
@@ -860,7 +1098,8 @@
           "track": {
             "type": "manual"
           },
-          "how": "Activate every quarter in the Discover app, up to $1,500 in category spend for $75. Q1 2027 is open now: grocery stores, home improvement and department stores. QFC and Home Depot fit."
+          "how": "Activate every quarter in the Discover app, up to $1,500 in category spend for $75. Q1 2027 is open now: grocery stores, home improvement and department stores. QFC and Home Depot fit.",
+          "domain": "discover.com"
         }
       ],
       "perks": [
@@ -896,7 +1135,8 @@
           "track": {
             "type": "manual"
           },
-          "how": "Add Amex Offers in the app before big business purchases. 2% on the first $50,000 per year, then 1%."
+          "how": "Add Amex Offers in the app before big business purchases. 2% on the first $50,000 per year, then 1%.",
+          "domain": "americanexpress.com"
         }
       ],
       "perks": [],
@@ -932,7 +1172,8 @@
           "track": {
             "type": "manual"
           },
-          "how": "Points sit in the U.S. Bank account (46,746 on Dec 6, about $467). Apply them at Amazon Business checkout or as a statement credit. Points can be lost if the account closes, so don't let them pile up."
+          "how": "Points sit in the U.S. Bank account (46,746 on Dec 6, about $467). Apply them at Amazon Business checkout or as a statement credit. Points can be lost if the account closes, so don't let them pile up.",
+          "domain": "amazon.com"
         },
         {
           "id": "pbc-prime",
@@ -943,7 +1184,8 @@
           "track": {
             "type": "manual"
           },
-          "how": "The 5% rate requires an active Prime membership. Without Prime it drops to 3%."
+          "how": "The 5% rate requires an active Prime membership. Without Prime it drops to 3%.",
+          "domain": "amazon.com"
         }
       ],
       "perks": [
@@ -979,5 +1221,6 @@
       ],
       "sources": []
     }
-  ]
+  ],
+  "protectionsNote": "Coverage condensed from issuer terms; confirm limits in the guide to benefits before relying on a claim."
 }
