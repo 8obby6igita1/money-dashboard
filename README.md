@@ -60,6 +60,11 @@ project (adds `BLOB_READ_WRITE_TOKEN`), then redeploy. Until then the function a
   - *Offers & bonuses:* welcome bonus spend tracking and card-linked offers you add by hand; spend and credits are
     matched by merchant name on that card.
   - *Protections:* insurance-style coverage per card from `protections` in `benefits-catalog.json`.
+  - *Reminders* (button in the tab header): settings saved as `state.reminders`; the n8n "Benefit Reminders" workflow
+    sends them through ntfy daily. "Preview today's" runs the same rules in the browser.
+  - All period, credit, offer, bonus and reminder logic lives in `benefits-engine.js` (pure functions, sets
+    `window.BenefitsEngine`). `n8n/build_reminder_nodes.py` inlines that file into the reminder workflow's Code node, so
+    after changing the engine, rebuild and re-import the workflow.
   - State lives in the benefits-api `state` document: `enrolled`, `used`, `amounts`, `dismissed`, `relevant`, `offers`, `bonuses`.
 - **Privacy mode** (eye button, or `H`) blurs every amount; the choice is remembered per browser.
 

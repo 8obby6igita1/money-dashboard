@@ -17,25 +17,17 @@
   const HISTORY_DAYS = 400;
   const SOON_DAYS = 31;
 
+  // ---------- shared engine (benefits-engine.js) ----------
+  const E = window.BenefitsEngine;
+  const { money, pad, ymd, today, parse, addDays, daysBetween, re, reLit, text, isFeeOrInterest, isPayment, isPurchase, fmtDate, fmtFull, plural,
+    periodFor, periodsInYear, periodValue, CADENCE_TEXT, evalOffer, evalBonus, ownable } = E;
+  const measure = (b, card, p, now) => E.measure(b, card, p, now, state);
+  const evaluate = (b, card, Y, now) => E.evaluate(b, card, Y, now, state);
+  const relevantTo = e => E.relevantTo(e, state);
+
   // ---------- utils ----------
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const money = (n, d) => { d = d ?? (Math.abs(n) % 1 > 0.004 && Math.abs(n) < 100 ? 2 : 0); return (n < 0 ? '−' : '') + '$' + Math.abs(n).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d }); };
-  const pad = n => String(n).padStart(2, '0');
-  const ymd = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-  const today = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d; };
-  const parse = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
-  const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
-  const daysBetween = (a, b) => Math.round((b - a) / 86400000);
-  const re = s => (s ? new RegExp(s, 'i') : null);
-  const reLit = s => new RegExp(String(s).trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s*'), 'i');
-  const text = t => `${t.merchant_name || ''} ${t.name || ''}`;
-  const isFeeOrInterest = t => t.category === 'BANK_FEES' || /interest|late fee|annual (membership )?fee|renewal membership fee|finance charge/i.test(t.name || '');
-  const isPayment = t => /payment|autopay|pymt|thank you/i.test(t.name || '');
-  const isPurchase = t => t.amount > 0 && !isFeeOrInterest(t) && !isPayment(t);
-  const fmtDate = d => d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: d.getFullYear() !== new Date().getFullYear() ? 'numeric' : undefined });
-  const fmtFull = d => d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
   const uid = () => Math.random().toString(36).slice(2, 10);
-  const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 
   async function api(url, opts = {}) {
     const auth = window.dashboardAuth ? await window.dashboardAuth.authHeader() : {};
@@ -70,51 +62,6 @@
   try { view = { ...view, ...JSON.parse(localStorage.getItem(VIEW_KEY) || '{}'), year: new Date().getFullYear() }; } catch { /* ignore */ }
   const saveView = () => { try { localStorage.setItem(VIEW_KEY, JSON.stringify({ tab: view.tab, card: view.card })); } catch { /* ignore */ } };
 
-  // ---------- periods ----------
-  function periodFor(b, card, at) {
-    const y = at.getFullYear(), m = at.getMonth();
-    switch (b.cadence) {
-      case 'monthly': return { key: `${y}-${pad(m + 1)}`, start: new Date(y, m, 1), end: new Date(y, m + 1, 0), label: at.toLocaleString(undefined, { month: 'long' }), short: at.toLocaleString(undefined, { month: 'narrow' }) };
-      case 'quarterly': { const q = Math.floor(m / 3); return { key: `${y}-Q${q + 1}`, start: new Date(y, q * 3, 1), end: new Date(y, q * 3 + 3, 0), label: `Q${q + 1}`, short: `Q${q + 1}` }; }
-      case 'semiannual': { const h = m < 6 ? 0 : 1; return { key: `${y}-H${h + 1}`, start: new Date(y, h * 6, 1), end: new Date(y, h * 6 + 6, 0), label: h ? 'Jul to Dec' : 'Jan to Jun', short: h ? 'H2' : 'H1' }; }
-      case 'calendar': {
-        const end = b.deadlineMonthDay ? new Date(y, +b.deadlineMonthDay.split('-')[0] - 1, +b.deadlineMonthDay.split('-')[1]) : new Date(y, 11, 31);
-        return { key: `${y}`, start: new Date(y, 0, 1), end, label: String(y), short: String(y) };
-      }
-      case 'anniversary': {
-        if (!card.feeDate) return { key: `${y}`, start: new Date(y, 0, 1), end: new Date(y, 11, 31), label: `${y} (card anniversary unknown)`, short: String(y), guessed: true };
-        let s = new Date(card.feeDate);
-        while (new Date(s.getFullYear() + 1, s.getMonth(), s.getDate()) <= at) s = new Date(s.getFullYear() + 1, s.getMonth(), s.getDate());
-        while (s > at) s = new Date(s.getFullYear() - 1, s.getMonth(), s.getDate());
-        const e = addDays(new Date(s.getFullYear() + 1, s.getMonth(), s.getDate()), -1);
-        return { key: `anniv-${ymd(s)}`, start: s, end: e, label: `Card year ${fmtFull(s)} to ${fmtFull(e)}`, short: 'Card yr' };
-      }
-      case 'multiyear': return { key: 'multi', start: addDays(at, -365 * (b.years || 4)), end: null, label: `Once every ${b.years || 4} years`, short: 'Multi-yr' };
-      case 'once': return { key: 'once', start: new Date(2025, 0, 1), end: b.ends ? parse(b.ends) : null, label: b.ends ? `One time, by ${fmtFull(parse(b.ends))}` : 'One time', short: 'Once' };
-      default: return null; // perk / status
-    }
-  }
-  const CADENCE_TEXT = { monthly: 'Resets monthly', quarterly: 'Resets quarterly', semiannual: 'Resets every 6 months', calendar: 'Resets every January', anniversary: 'Resets on your card anniversary', multiyear: 'Once every few years', once: 'One time' };
-  // every period of this benefit that falls in calendar year Y
-  function periodsInYear(b, card, Y, now) {
-    const cur = Y === now.getFullYear();
-    const at = (m, d = 15) => new Date(Y, m, d);
-    switch (b.cadence) {
-      case 'monthly': return [...Array(12).keys()].map(m => periodFor(b, card, at(m)));
-      case 'quarterly': return [1, 4, 7, 10].map(m => periodFor(b, card, at(m)));
-      case 'semiannual': return [2, 8].map(m => periodFor(b, card, at(m)));
-      case 'calendar': return [periodFor(b, card, at(6))];
-      case 'anniversary': {
-        const list = [periodFor(b, card, cur ? now : new Date(Y, 11, 31))];
-        const prev = periodFor(b, card, addDays(list[0].start, -1));
-        if (!list[0].guessed && prev.end.getFullYear() === Y && prev.start.getFullYear() <= Y) list.unshift(prev);
-        return list;
-      }
-      case 'multiyear': case 'once': return cur ? [periodFor(b, card, now)] : [];
-      default: return [];
-    }
-  }
-  const periodValue = (b, p) => +(b.periodValues?.[String(p.start.getMonth() + 1)] ?? b.value ?? 0);
 
   // ---------- classification & earning ----------
   let CAT_ORDER = [];
@@ -147,128 +94,19 @@
     const catalog = window.__BENEFITS_CATALOG || await fetch(CATALOG_URL, { cache: 'no-store' }).then(r => { if (!r.ok) throw new Error('catalog ' + r.status); return r.json(); });
     const raw = await api(CARDS_API + '/cards');
     const accounts = Array.isArray(raw) ? raw : (raw.cards || raw.data || []);
-    const cards = [];
-    for (const def of catalog.cards) {
-      const acct = accounts.find(a => !cards.some(c => c.acct === a) && (def.match.mask ? a.mask === def.match.mask : new RegExp(def.match.nameRe, 'i').test(`${a.display_name || ''} ${a.official_name || ''} ${a.name || ''}`)));
-      if (!acct) continue;
-      cards.push({ ...def, acct, tx: [] });
-    }
-    const unmatched = accounts.filter(a => !cards.some(c => c.acct === a));
-    await Promise.all(cards.map(async c => {
+    const matched = E.matchCards(catalog, accounts);
+    const unmatched = accounts.filter(a => !matched.some(m => m.acct === a));
+    const cards = await Promise.all(matched.map(async ({ def, acct }) => {
       try {
-        const d = await api(`${CARDS_API}/card?id=${encodeURIComponent(c.acct.account_id)}&days=${HISTORY_DAYS}`);
-        c.tx = (d.transactions || []).filter(t => !t.pending || t.amount > 0);
-      } catch { c.tx = []; c.txError = true; }
-      const fee = c.tx.filter(t => t.amount > 0 && /annual (membership )?fee|renewal membership fee/i.test(t.name || '')).sort((a, b) => b.date.localeCompare(a.date))[0];
-      c.feeDate = fee ? parse(fee.date) : null;
-      c.feePosted = fee ? fee.amount : null;
+        const d = await api(`${CARDS_API}/card?id=${encodeURIComponent(acct.account_id)}&days=${HISTORY_DAYS}`);
+        return E.prepCard(def, acct, d.transactions);
+      } catch { return { ...E.prepCard(def, acct, []), txError: true }; }
     }));
     await loadState();
     model = compute(catalog, cards, unmatched);
     return model;
   }
 
-  // One benefit in one period: how much was used, and what that means.
-  function measure(b, card, p, now) {
-    const v = periodValue(b, p);
-    const tr = b.track || { type: 'manual' };
-    const key = `${b.id}|${p.key}`;
-    const inP = t => { const d = parse(t.date); return d >= p.start && (!p.end || d <= p.end); };
-    const m = { p, key, value: v, used: 0, status: 'open', detail: '', matches: [], estimate: false, uncapped: tr.type === 'credit' && !(b.value > 0) };
-    if (tr.type === 'credit') {
-      const r = re(tr.creditRe);
-      m.matches = card.tx.filter(t => t.amount < 0 && !isPayment(t) && inP(t) && r.test(text(t)));
-      m.used = m.matches.reduce((s, t) => s - t.amount, 0);
-      if (b.account === 'basic' && card.role === 'au') m.detail = 'Posts to the basic cardmember account, so it may not show here.';
-    } else if (tr.type === 'spend') {
-      const r = re(tr.spendRe);
-      m.matches = card.tx.filter(t => t.amount > 0 && inP(t) && r.test(text(t)));
-      const spent = m.matches.reduce((s, t) => s + t.amount, 0);
-      if (spent > 0) { m.used = Math.min(spent, v || spent); m.estimate = true; m.detail = `${money(spent, 2)} of qualifying spend this period` + (b.account === 'basic' && card.role === 'au' ? ' (the credit posts to the basic account)' : ''); }
-    } else if (tr.type === 'threshold') {
-      const spend = card.tx.filter(t => isPurchase(t) && inP(t)).reduce((s, t) => s + t.amount, 0);
-      m.progress = Math.min(1, spend / tr.threshold);
-      m.thresholdSpend = spend;
-      m.detail = `${money(spend)} of ${money(tr.threshold)} spent` + (p.end && spend < tr.threshold ? `, ${money(tr.threshold - spend)} to go by ${fmtDate(p.end)}` : '');
-      m.used = spend >= tr.threshold ? v : 0;
-    }
-    if (state.amounts?.[key] != null) { m.used = +state.amounts[key]; m.manual = 'amount'; m.estimate = false; }
-    else if (state.used[key]) { m.used = Math.max(m.used, v); m.manual = 'used'; m.estimate = false; }
-    if (m.uncapped) m.status = m.used > 0 ? 'used' : (p.start > now ? 'upcoming' : 'open');
-    else if (v > 0 && m.used >= v * 0.95) m.status = m.estimate ? 'likely' : 'used';
-    else if (m.used > 0) m.status = m.estimate ? 'likely' : 'partial';
-    else if (p.start > now) m.status = 'upcoming';
-    else if (p.end && p.end < now) m.status = 'missed';
-    if (m.manual === 'used') m.status = 'used';
-    m.usedCapped = m.uncapped ? m.used : Math.min(m.used, v);
-    m.remaining = m.uncapped || ['used', 'likely'].includes(m.status) ? 0 : Math.max(0, v - m.used);
-    return m;
-  }
-
-  // One benefit across the selected year, plus where it stands today.
-  function evaluate(b, card, Y, now) {
-    const e = { b, card, enrolled: !!state.enrolled[b.id], dismissed: !!state.dismissed[b.id], kind: 'credit' };
-    const curP = periodFor(b, card, now);
-    if (!curP) { e.kind = 'perk'; e.status = 'perk'; return e; }
-    if (b.track?.type === 'threshold') e.kind = 'threshold';
-    else if (b.track?.type === 'credit' && !(b.value > 0)) e.kind = 'uncapped';
-    else if (!(b.value > 0)) e.kind = 'perk';
-    const ps = periodsInYear(b, card, Y, now);
-    e.periods = ps.map(p => measure(b, card, p, now));
-    const isCurYear = Y === now.getFullYear();
-    // the period that matters today (or the last one of a past year)
-    e.cur = (isCurYear && e.periods.find(m => m.p.start <= now && (!m.p.end || m.p.end >= now))) || (isCurYear ? measure(b, card, curP, now) : e.periods[e.periods.length - 1]);
-    if (!e.cur) { e.kind = 'none'; return e; }
-    if (b.ends && parse(b.ends) < now) e.ended = true;
-    e.status = e.ended ? 'expired' : e.cur.status;
-    e.yearValue = e.periods.reduce((s, m) => s + (m.uncapped ? 0 : m.value), 0);
-    e.yearUsed = e.periods.reduce((s, m) => s + m.usedCapped, 0);
-    e.yearMissed = e.periods.filter(m => m.status === 'missed').reduce((s, m) => s + m.remaining, 0);
-    e.remaining = e.cur.remaining;
-    const end = b.ends && (!e.cur.p.end || parse(b.ends) < e.cur.p.end) ? parse(b.ends) : e.cur.p.end;
-    e.deadline = end;
-    e.daysLeft = end && isCurYear ? daysBetween(now, end) : null;
-    e.progress = e.kind === 'threshold' ? (e.cur.progress || 0) : e.cur.value ? Math.min(1, e.cur.usedCapped / e.cur.value) : (e.cur.used > 0 ? 1 : 0);
-    return e;
-  }
-
-  function relevantTo(e) {
-    if (state.relevant?.[e.b.id]) return true;
-    if (!e.b.optional) return true;
-    const r = re(e.b.track?.spendRe || e.b.track?.creditRe);
-    const since = ymd(addDays(today(), -365));
-    return !!r && e.card.tx.some(t => t.date >= since && r.test(text(t)));
-  }
-  const ownable = e => e.b.auEligible !== false;
-
-  // ---------- offers & welcome bonuses ----------
-  function evalOffer(o, cards, now) {
-    const card = cards.find(c => c.key === o.cardKey);
-    const r = reLit(o.merchant);
-    const from = o.added ? o.added.slice(0, 10) : '0000';
-    const until = o.expires || '9999';
-    const tx = card ? card.tx.filter(t => t.date >= from && t.date <= until && r.test(text(t))) : [];
-    const spent = tx.filter(t => t.amount > 0).reduce((s, t) => s + t.amount, 0);
-    const credited = card ? card.tx.filter(t => t.date >= from && t.amount < 0 && !isPayment(t) && r.test(text(t))).reduce((s, t) => s - t.amount, 0) : 0;
-    const exp = o.expires ? parse(o.expires) : null;
-    const daysLeft = exp ? daysBetween(now, exp) : null;
-    let status = 'saved';
-    if (o.done || credited > 0) status = 'credited';
-    else if (spent >= (+o.spend || 0.01)) status = 'spent';
-    else if (exp && exp < now) status = 'expired';
-    const reward = o.rewardType === '%' ? `${o.reward}% back` : `${money(+o.reward || 0)} back`;
-    return { o, card, spent, credited, tx, daysLeft, status, exp, reward };
-  }
-  function evalBonus(card, bn, now) {
-    const start = bn.start ? parse(bn.start) : null;
-    const end = bn.deadline ? parse(bn.deadline) : null;
-    const spend = card.tx.filter(t => isPurchase(t) && (!start || parse(t.date) >= start) && (!end || parse(t.date) <= end)).reduce((s, t) => s + t.amount, 0);
-    const target = +bn.target || 0;
-    const left = Math.max(0, target - spend);
-    const daysLeft = end ? daysBetween(now, end) : null;
-    const perDay = daysLeft > 0 ? left / daysLeft : left;
-    return { card, bn, spend, target, left, daysLeft, perDay, done: spend >= target && target > 0, progress: target ? Math.min(1, spend / target) : 0, end };
-  }
 
   function compute(catalog, cards, unmatched) {
     const now = today();
@@ -355,6 +193,7 @@
     shield: '<path d="M12 3l7.5 3v5.5c0 4.6-3.2 8.3-7.5 9.5-4.3-1.2-7.5-4.9-7.5-9.5V6z"/><path d="M8.8 12l2.2 2.2 4.2-4.4"/>', phone: '<rect x="7" y="2.5" width="10" height="19" rx="2"/><path d="M11 18.5h2"/>',
     med: '<path d="M12 3l7.5 3v5.5c0 4.6-3.2 8.3-7.5 9.5-4.3-1.2-7.5-4.9-7.5-9.5V6z"/><path d="M12 8.5v7M8.5 12h7"/>', left: '<path d="M14.5 6l-6 6 6 6"/>', right: '<path d="M9.5 6l6 6-6 6"/>',
     ext: '<path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>', plus: '<path d="M12 5v14M5 12h14"/>', search: '<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4"/>',
+    bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/>',
     gift: '<rect x="4" y="9" width="16" height="11" rx="1.5"/><path d="M12 9v11M4 13h16M12 9c-2.5 0-4.5-1-4.5-2.7S9.6 3.8 12 9c2.4-5.2 4.5-4.4 4.5-2.7S14.5 9 12 9z"/>', tag: '<path d="M3.5 12.5V4.5a1 1 0 0 1 1-1h8l8 8-9 9z"/><circle cx="8.5" cy="8.5" r="1.4"/>',
   };
   const icon = (n, cls = '') => `<svg class="bn-ic ${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[n] || ''}</svg>`;
@@ -384,11 +223,13 @@
     root.innerHTML = `
       <div class="view-head"><h2 tabindex="-1">Benefits</h2>
         <span class="bn-sub" title="${serverState ? 'Check-offs are saved to your account' : 'Check-offs are saved only in this browser'}">${serverState ? 'Saved to your account' : 'Saved in this browser only'} · terms checked ${esc(m.catalog.termsCheckedAt)}</span>
+        <button type="button" id="bn-remind" class="ghost" title="Push reminders before credits expire">${icon('bell')} Reminders${(state.reminders?.enabled ?? true) ? '' : ' (off)'}</button>
         <button type="button" id="bn-refresh" class="ghost">Recalculate</button></div>
       <nav class="bn-tabs" role="tablist" aria-label="Benefits sections">
         ${tabs.map(([k, l]) => `<button type="button" role="tab" data-tab="${k}" aria-selected="${view.tab === k}">${l}${k === 'tracker' && m.attention.length ? `<span class="bn-count">${m.attention.length}</span>` : ''}${k === 'offers' && offerCount ? `<span class="bn-count soft">${offerCount}</span>` : ''}</button>`).join('')}
       </nav>
       <div id="bn-body" role="tabpanel">${view.tab === 'best' ? bestHtml(m) : view.tab === 'offers' ? offersHtml(m) : view.tab === 'protect' ? protectHtml(m) : trackerHtml(m)}</div>`;
+    root.querySelector('#bn-remind').onclick = reminderDialog;
     root.querySelector('#bn-refresh').onclick = e => { e.currentTarget.disabled = true; e.currentTarget.textContent = 'Recalculating…'; show(true); };
     root.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { view.tab = b.dataset.tab; saveView(); rerender(); });
     root.querySelector('#bn-body').addEventListener('click', onBodyClick);
@@ -698,6 +539,50 @@
     w.querySelector('[data-act=bonus-del]')?.addEventListener('click', () => { delete state.bonuses[cardKey]; saveState(); w.close(); rerender(true); });
   }
 
+  // ---------- push reminders (sent by the n8n "Benefit Reminders" workflow) ----------
+  const REMIND_RUN = 'https://n8n.accel-ar-ate.io/webhook/benefit-reminders/run';
+  function reminderDialog() {
+    const P = { ...E.REMINDER_DEFAULTS, ...(state.reminders || {}) };
+    const sw = (k, label, sub) => `<label class="bn-switch"><input type="checkbox" name="${k}" ${P[k] ? 'checked' : ''}><span>${label}${sub ? `<br><span class="bn-sub">${sub}</span>` : ''}</span></label>`;
+    const sel = (k, opts) => `<select name="${k}">${opts.map(v => `<option value="${v}" ${+P[k] === v ? 'selected' : ''}>${v} day${v === 1 ? '' : 's'} before</option>`).join('')}</select>`;
+    const w = openDialog(`<div class="bn-dlg-head"><span class="bn-bell">${icon('bell')}</span><div><h3>Benefit reminders</h3><div class="bn-sub">Pushed through ntfy to the same topic as your other alerts, once a day around 8 AM.</div></div></div>
+      <form class="bn-form stacked" id="bn-rem-form" style="grid-template-columns:1fr">
+        <div class="bn-toggles" style="border:0;padding:0">
+          ${sw('enabled', '<strong>Reminders on</strong>')}
+          ${sw('credits', 'Credits about to expire', 'A heads-up, then a last call the day before. Skips credits already used or hidden.')}
+          ${sw('offers', 'Card-linked offers', '3 days and 1 day before an unused offer expires')}
+          ${sw('bonuses', 'Welcome bonus pace', 'Mondays, then 14 and 3 days before the deadline while you are short')}
+          ${sw('enroll', 'Benefits that need enrollment', 'Mondays, until you mark them enrolled')}
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+          <label>Heads-up for most credits${sel('leadDays', [3, 5, 7, 10, 14])}</label>
+          <label>Heads-up for monthly credits${sel('monthlyLeadDays', [1, 2, 3, 5])}</label>
+        </div>
+        <div id="bn-rem-preview" class="bn-sub"></div>
+        <div class="bn-dlg-actions"><button type="button" class="ghost" data-act="preview">Preview today's</button><button type="button" class="ghost" data-act="send">Send now</button><span style="flex:1"></span><button type="button" data-close>Cancel</button><button type="submit" class="primary">Save</button></div>
+      </form>`);
+    const f = w.querySelector('form');
+    const read = () => { const d = new FormData(f); return { enabled: d.has('enabled'), credits: d.has('credits'), offers: d.has('offers'), bonuses: d.has('bonuses'), enroll: d.has('enroll'), leadDays: +d.get('leadDays'), monthlyLeadDays: +d.get('monthlyLeadDays') }; };
+    const sync = () => f.querySelectorAll('input[name]:not([name=enabled]),select').forEach(i => { i.disabled = !f.enabled.checked; });
+    f.enabled.addEventListener('change', sync); sync();
+    f.onsubmit = ev => { ev.preventDefault(); state.reminders = read(); saveState(); w.close(); rerender(); say('Reminder settings saved'); };
+    const out = w.querySelector('#bn-rem-preview');
+    // local preview uses the same engine as the n8n job (already-sent reminders aren't known here)
+    w.querySelector('[data-act=preview]').onclick = () => {
+      const S = { ...state, reminders: read() };
+      const r = E.reminders(model.catalog, model.cards, S, today(), new Set());
+      out.innerHTML = r.items.length ? `<strong>${plural(r.items.length, 'reminder')} would go out today:</strong><ul class="bn-steps" style="font-size:13px">${r.items.map(i => `<li>${esc(i.line)}</li>`).join('')}</ul>` : 'Nothing due today.';
+    };
+    w.querySelector('[data-act=send]').onclick = async ev => {
+      const btn = ev.currentTarget; btn.disabled = true; btn.textContent = 'Sending…';
+      state.reminders = read(); saveState();
+      await new Promise(r => setTimeout(r, 600));
+      try { const r = await api(REMIND_RUN, { method: 'POST', body: JSON.stringify({ force: true }) }); out.textContent = r.sent ? `Sent ${plural(r.sent, 'reminder')}.` : (r.message || 'Nothing due today.'); }
+      catch (e) { out.innerHTML = `<span class="bn-bad">Couldn't reach the reminder workflow (${esc(e.message)}).</span>`; }
+      finally { btn.disabled = false; btn.textContent = 'Send now'; }
+    };
+  }
+
   // ---------- protections ----------
   function protectHtml(m) {
     const cards = m.cards.filter(c => c.role !== 'mirror' && (c.protections?.length || c.perks?.length));
@@ -954,7 +839,10 @@
   .bn-dlg .bn-form label{display:flex;flex-direction:column;gap:4px;font-size:12.5px;color:var(--muted)}
   .bn-dlg .bn-money{display:flex;align-items:center;gap:6px} .bn-dlg .bn-money input{flex:1}
   .bn-dlg .bn-toggles{display:flex;flex-direction:column;gap:2px;border-top:1px solid var(--line);padding-top:10px}
-  .bn-dlg .bn-switch{display:flex;align-items:center;gap:10px;padding:6px 0;font-size:14px;cursor:pointer}
+  .bn-dlg .bn-switch,.bn-dlg .bn-form label.bn-switch{display:flex;flex-direction:row;align-items:flex-start;gap:12px;padding:6px 0;font-size:14px;color:var(--text);cursor:pointer;text-align:left}
+  .bn-dlg .bn-switch input{margin-top:1px}
+  .bn-dlg .bn-bell{width:40px;height:40px;border-radius:50%;background:var(--bn-soft2);color:var(--bn-accent);display:grid;place-items:center;flex:none} .bn-dlg .bn-bell .bn-ic{width:20px;height:20px}
+  .bn-dlg #bn-rem-preview ul{max-height:200px;overflow:auto}
   .bn-dlg .bn-switch input{appearance:none;-webkit-appearance:none;width:36px;height:21px;border-radius:999px;background:var(--track);position:relative;cursor:pointer;flex:none;padding:0;border:0;transition:background .15s}
   .bn-dlg .bn-switch input::after{content:'';position:absolute;top:2.5px;left:2.5px;width:16px;height:16px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.3);transition:transform .15s}
   .bn-dlg .bn-switch input:checked{background:var(--bn-accent)} .bn-dlg .bn-switch input:checked::after{transform:translateX(15px)}
@@ -962,6 +850,7 @@
   .bn-dlg .bn-dlg-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
   .bn-dlg button.primary{background:var(--bn-accent);border-color:var(--bn-accent)}
   #v-benefits .bn-art-fallback{width:176px;aspect-ratio:1.586;border-radius:11px;background:linear-gradient(135deg,#555,#222);color:#fff;font-size:11px;padding:10px;box-sizing:border-box}
+  #v-benefits .view-head .ghost{display:inline-flex;align-items:center;gap:6px} #v-benefits .view-head .bn-ic{width:15px;height:15px}
   #v-benefits .bn-loading{padding:24px;color:var(--muted)}
   @media (max-width:760px){
     #v-benefits .bn-hero{grid-template-columns:1fr;justify-items:center;padding:18px 16px;gap:16px}
