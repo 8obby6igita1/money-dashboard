@@ -540,12 +540,12 @@
   }
 
   // ---------- push reminders (sent by the n8n "Benefit Reminders" workflow) ----------
-  const REMIND_RUN = 'https://n8n.accel-ar-ate.io/webhook/benefit-reminders/run';
+  const REMIND_RUN = 'https://n8n.accel-ar-ate.io/webhook/benefits-api/remind';
   function reminderDialog() {
     const P = { ...E.REMINDER_DEFAULTS, ...(state.reminders || {}) };
     const sw = (k, label, sub) => `<label class="bn-switch"><input type="checkbox" name="${k}" ${P[k] ? 'checked' : ''}><span>${label}${sub ? `<br><span class="bn-sub">${sub}</span>` : ''}</span></label>`;
     const sel = (k, opts) => `<select name="${k}">${opts.map(v => `<option value="${v}" ${+P[k] === v ? 'selected' : ''}>${v} day${v === 1 ? '' : 's'} before</option>`).join('')}</select>`;
-    const w = openDialog(`<div class="bn-dlg-head"><span class="bn-bell">${icon('bell')}</span><div><h3>Benefit reminders</h3><div class="bn-sub">Pushed through ntfy to the same topic as your other alerts, once a day around 8 AM.</div></div></div>
+    const w = openDialog(`<div class="bn-dlg-head"><span class="bn-bell">${icon('bell')}</span><div><h3>Benefit reminders</h3><div class="bn-sub">Pushed through ntfy to the same topic as your other alerts, daily at 8:07 AM.</div></div></div>
       <form class="bn-form stacked" id="bn-rem-form" style="grid-template-columns:1fr">
         <div class="bn-toggles" style="border:0;padding:0">
           ${sw('enabled', '<strong>Reminders on</strong>')}
@@ -577,7 +577,7 @@
       const btn = ev.currentTarget; btn.disabled = true; btn.textContent = 'Sending…';
       state.reminders = read(); saveState();
       await new Promise(r => setTimeout(r, 600));
-      try { const r = await api(REMIND_RUN, { method: 'POST', body: JSON.stringify({ force: true }) }); out.textContent = r.sent ? `Sent ${plural(r.sent, 'reminder')}.` : (r.message || 'Nothing due today.'); }
+      try { await api(REMIND_RUN, { method: 'POST', body: JSON.stringify({ force: true }) }); out.textContent = 'Sent to n8n. Anything due today arrives on your phone in a few seconds; if nothing comes, nothing is due.'; }
       catch (e) { out.innerHTML = `<span class="bn-bad">Couldn't reach the reminder workflow (${esc(e.message)}).</span>`; }
       finally { btn.disabled = false; btn.textContent = 'Send now'; }
     };
