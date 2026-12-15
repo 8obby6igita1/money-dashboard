@@ -5,9 +5,13 @@
 (() => {
   const ACCOUNT_ID = 'apple-card', ITEM_ID = 'manual-apple-card';
   const SHORTCUT_URL = BASE.replace(/\/cards-api$/, '') + '/apple-card/txn';
+  const css = document.createElement('style');
+  css.textContent = `.modal input.apple-in { font: inherit; width: 100%; box-sizing: border-box; padding: 8px 10px; margin-bottom: 8px;
+    border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--text); }`;
+  document.head.appendChild(css);
   const isApple = c => c && (c.account_id === ACCOUNT_ID || c.item_id === ITEM_ID);
   const field = (id, label, attrs = '', help = '') => `<label class="cell-label" for="${id}">${label}</label>
-    ${help ? `<p class="note" style="margin:2px 0 6px">${help}</p>` : ''}<input id="${id}" ${attrs} style="width:100%">`;
+    ${help ? `<p class="note" style="margin:2px 0 6px">${help}</p>` : ''}<input id="${id}" class="apple-in" ${attrs}>`;
 
   // ---------- import ----------
   function openImport(card, btn) {
@@ -97,8 +101,8 @@
       catch (err) { return toastError('Could not create the Shortcut key', err); }
       w.querySelector('#as-sc').innerHTML = `<div class="note" style="display:grid;gap:6px">
         <span>Copy these into the Shortcut now. The key isn't shown again; setting up again makes a new one and the old stops working.</span>
-        <label class="cell-label">URL</label><input readonly value="${esc(SHORTCUT_URL)}" style="width:100%" onclick="this.select()">
-        <label class="cell-label">X-Apple-Token header</label><input readonly value="${esc(token)}" style="width:100%" onclick="this.select()">
+        <label class="cell-label">URL</label><input class="apple-in" readonly value="${esc(SHORTCUT_URL)}" onclick="this.select()">
+        <label class="cell-label">X-Apple-Token header</label><input class="apple-in" readonly value="${esc(token)}" onclick="this.select()">
         <button id="as-copy" style="justify-self:start">Copy key</button></div>`;
       w.querySelector('#as-copy').addEventListener('click', ev => navigator.clipboard.writeText(token).then(() => toast('Key copied')));
     });
