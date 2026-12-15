@@ -21,7 +21,7 @@
     return 0;
   };
   // Mortgage, loans and rent rarely negotiate this way.
-  const eligible = r => !/LOAN_PAYMENTS|TRANSFER/i.test(r.category || '') && !/mortgage|loan|rent\b|hoa\b|tuition|irs|tax/i.test(r.merchant || '');
+  const eligible = r => !/LOAN_PAYMENTS|TRANSFER|BANK_FEES/i.test(r.category || '') && !/mortgage|loan|\brent\b|zillow|apartments\.com|bilt|property|hoa\b|tuition|irs\b|tax|interest charge/i.test(r.merchant || '');
 
   const CSS = `
   .bl-wrap{display:flex;flex-direction:column;gap:12px}
@@ -113,7 +113,7 @@
     const L = a => Array.isArray(a) && a.length ? a : null;
     const offer = o => `<div class="bl-offer"><div><b>${esc(o.provider || o.offer)}</b>${o.provider ? esc(o.offer || '') : ''}${o.terms ? `<div class="bl-sub">${esc(o.terms)}</div>` : ''}${o.url ? `<div class="bl-src"><a href="${esc(o.url)}" target="_blank" rel="noopener noreferrer">${esc(o.url.replace(/^https?:\/\/(www\.)?/, '').slice(0, 60))}</a></div>` : ''}</div>${o.monthly != null ? `<div class="p num">${money2(o.monthly)}/mo</div>` : ''}</div>`;
     const w = dialog(`<div><h3>${esc(b.merchant || r.merchant)}: your case</h3><div class="bl-sub">Built ${esc((b.created || '').slice(0, 10))}${b.searched === false ? ' · <span style="color:var(--warn)">web search unavailable, prices are approximate</span>' : ''}${c.confidence ? ' · confidence ' + esc(c.confidence) : ''}</div></div>
-      ${c.summary ? `<p style="margin:0;font-size:14.5px;line-height:1.5">${esc(c.summary)}</p>` : ''}
+      ${c.parse_error ? `<p class="bl-sub" style="color:var(--warn)">The research came back in an unexpected format. Here's the raw text; try Rebuild case.</p><div class="bl-msg" style="padding-right:14px;max-height:300px;overflow:auto">${esc(c.summary)}</div>` : c.summary ? `<p style="margin:0;font-size:14.5px;line-height:1.5">${esc(c.summary)}</p>` : ''}
       <div class="bl-tiles">
         <div class="bl-tile"><div class="v num">${money2(b.old_monthly)}</div><div class="l">You pay per month</div></div>
         <div class="bl-tile good"><div class="v num">${c.target_monthly != null ? money2(c.target_monthly) : '?'}</div><div class="l">Ask for${c.walk_away_monthly != null ? ` · accept up to ${money2(c.walk_away_monthly)}` : ''}</div></div>

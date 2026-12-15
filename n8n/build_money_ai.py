@@ -332,10 +332,10 @@ Then reply with ONLY a JSON object, no prose before or after, in this shape:
  "fallbacks": ["other ways to cut this bill if they won't budge, e.g. plan downgrade, switching, autopay discounts"],
  "watch_out": ["fees, contract terms, price lock or equipment details to confirm before agreeing"],
  "confidence": "high, medium or low, with a few words why"}
-Use real numbers only from what you found or what the user gave. Never invent account numbers or the user's personal details. No em dashes.`;
+Keep it tight: at most 4 competitor_offers, 3 provider_promos, 7 script lines, 5 items in each other list, one sentence per item. Use real numbers only from what you found or what the user gave. Never invent account numbers or the user's personal details. No em dashes.`;
 const user = 'Here is the bill and what I know. Build my case.\n' + JSON.stringify(facts, null, 1);
 const tools = [{ type: 'web_search_20250305', name: 'web_search', max_uses: 6, user_location: { type: 'approximate', country: 'US', timezone: 'America/Los_Angeles' } }];
-return [{ json: { retried: false, req: { model: '__MODEL__', max_tokens: 3000, system, tools, messages: [{ role: 'user', content: user }] }, facts } }];
+return [{ json: { retried: false, req: { model: '__MODEL__', max_tokens: 8000, system, tools, messages: [{ role: 'user', content: user }] }, facts } }];
 """.replace("__MODEL__", MODEL)
 
 CASE_RESULT = r"""
@@ -358,7 +358,7 @@ for (const c of content) for (const ci of (c.citations || [])) if (ci.url && !so
 for (const c of content) if (c.type === 'web_search_tool_result' && Array.isArray(c.content)) for (const r of c.content) if (r.url && !sources.some(s => s.url === r.url)) sources.push({ url: r.url, title: r.title || r.url });
 const a = text.indexOf('{'), z = text.lastIndexOf('}');
 let caseData = null;
-try { caseData = JSON.parse(text.slice(a, z + 1)); } catch (e) { caseData = { summary: text.trim().slice(0, 3000), parse_error: true }; }
+try { caseData = JSON.parse(text.slice(a, z + 1)); } catch (e) { caseData = { summary: text.replace(/^[^{]*/, '').trim(), parse_error: true, stop_reason: resp.stop_reason }; }
 return [{ json: { done: true, case: caseData, sources: sources.slice(0, 15), searched: !prev.retried, created: new Date().toISOString(), facts: prev.facts } }];
 """
 node("Negotiate", "n8n-nodes-base.webhook", 2,
