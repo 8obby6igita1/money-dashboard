@@ -197,6 +197,7 @@
      Offers: 3 days and 1 day before expiry. Welcome bonus: 14 and 3 days left while short, and a weekly pace check on Mondays.
      Enrollment: Mondays, one line per benefit still not enrolled. */
   function reminders(catalog, cards, S, now, sent) {
+    S = { enrolled: {}, used: {}, amounts: {}, dismissed: {}, relevant: {}, offers: [], bonuses: {}, ...(S || {}) };
     const P = { ...REMINDER_DEFAULTS, ...(S.reminders || {}) };
     const items = [];
     if (!P.enabled) return { items, prefs: P };
