@@ -1,0 +1,368 @@
+{
+  "name": "Money AI (Ask)",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "money-ai/ask",
+        "authentication": "jwtAuth",
+        "responseMode": "responseNode",
+        "options": {
+          "allowedOrigins": "https://money.dionshields.com"
+        }
+      },
+      "id": "07d9523e-2bd0-44dc-8c62-8c5e1b21267a",
+      "name": "Ask",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "credentials": {
+        "jwtAuth": {
+          "id": "0niaeZaeJcSulmOg",
+          "name": "Dashboard Session JWT"
+        }
+      },
+      "webhookId": "be5c4561-7005-4b91-a4b4-80af9a89e052"
+    },
+    {
+      "parameters": {
+        "resource": "document",
+        "operation": "find",
+        "collection": "card_accounts",
+        "options": {},
+        "query": "{}"
+      },
+      "id": "4ebc4f7e-8ca8-44e0-ba8c-eacdf5accd13",
+      "name": "Find Cards",
+      "type": "n8n-nodes-base.mongoDb",
+      "typeVersion": 1.1,
+      "position": [
+        220,
+        0
+      ],
+      "credentials": {
+        "mongoDb": {
+          "id": "bQykoZnn3rlWQR21",
+          "name": "Card Dashboard MongoDB"
+        }
+      },
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "resource": "document",
+        "operation": "find",
+        "collection": "accounts",
+        "options": {},
+        "query": "{}"
+      },
+      "id": "883179f4-0e1c-4435-a4e1-ee26029b53e6",
+      "name": "Find Bank Accounts",
+      "type": "n8n-nodes-base.mongoDb",
+      "typeVersion": 1.1,
+      "position": [
+        440,
+        0
+      ],
+      "credentials": {
+        "mongoDb": {
+          "id": "bQykoZnn3rlWQR21",
+          "name": "Card Dashboard MongoDB"
+        }
+      },
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "resource": "document",
+        "operation": "find",
+        "collection": "card_transactions",
+        "options": {
+          "limit": 30000
+        },
+        "query": "={ \"date\": { \"$gte\": \"{{ $now.minus({ days: 400 }).toFormat('yyyy-MM-dd') }}\" } }"
+      },
+      "id": "ea9009ff-3092-4ee1-bafb-8658359dffb7",
+      "name": "Find Transactions",
+      "type": "n8n-nodes-base.mongoDb",
+      "typeVersion": 1.1,
+      "position": [
+        660,
+        0
+      ],
+      "credentials": {
+        "mongoDb": {
+          "id": "bQykoZnn3rlWQR21",
+          "name": "Card Dashboard MongoDB"
+        }
+      },
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "resource": "document",
+        "operation": "find",
+        "collection": "benefit_state",
+        "options": {},
+        "query": "{ \"key\": \"default\" }"
+      },
+      "id": "80154936-0c09-4f33-b766-6f089eead44d",
+      "name": "Find State",
+      "type": "n8n-nodes-base.mongoDb",
+      "typeVersion": 1.1,
+      "position": [
+        880,
+        0
+      ],
+      "credentials": {
+        "mongoDb": {
+          "id": "bQykoZnn3rlWQR21",
+          "name": "Card Dashboard MongoDB"
+        }
+      },
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const pt = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Los_Angeles', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());\n\nconst body = $('Ask').first().json.body || {};\nlet msgs = Array.isArray(body.messages) ? body.messages : [];\nmsgs = msgs.filter(m => m && (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string' && m.content.trim())\n  .slice(-12).map(m => ({ role: m.role, content: m.content.slice(0, 4000) }));\nwhile (msgs.length && msgs[0].role !== 'user') msgs.shift();\nif (!msgs.length || msgs[msgs.length - 1].role !== 'user') throw new Error('Send a question as the last message.');\nconst weekday = new Date(pt + 'T12:00:00').toLocaleDateString('en-US', { weekday: 'long' });\nconst system = `You are the assistant inside Dion's private household finance dashboard (money.dionshields.com). It links the family's credit cards and bank accounts through Plaid and tracks credit card benefits.\nToday is ${weekday}, ${pt} (Pacific time).\n\nHow to work:\n- Answer from the tools. Never estimate or invent amounts, dates or merchants; if the data doesn't cover something, say so.\n- Prefer group_by totals over listing many rows. State the date range you used (\"Dec 1 to 14\").\n- \"This month\", \"last month\", \"this year\" mean calendar periods relative to today.\n- Amounts: positive = money spent, negative = money back. Report spending as positive dollars.\n- For card choice questions, use best_card_for; for credits, fees and \"is this card worth it\", use benefits_status.\n- You can only read data. You cannot move money, pay bills, change settings or contact anyone; say so if asked.\n- For investment or tax decisions, give the facts from the data and note you are not a financial advisor.\n\nStyle: lead with the answer in one or two sentences, then short supporting detail. Plain prose or short bullet lists, bold for key numbers. No tables, no headings, no em dashes. Round to whole dollars unless cents matter.`;\nreturn [{ json: { turns: 0, tools_used: [], req: { model: 'claude-sonnet-5-5', max_tokens: 1600, system, tools: [{\"name\": \"list_accounts\", \"description\": \"Every linked account: credit cards (balance, limit, available credit, due date and minimum payment when known) and bank or investment accounts (balances). Use for balances, utilization, what is due, or to find an account's name before filtering transactions.\", \"input_schema\": {\"type\": \"object\", \"properties\": {}}}, {\"name\": \"search_transactions\", \"description\": \"Search and total transactions from the last ~400 days across all linked accounts. Amounts follow Plaid: positive = money out (purchases, fees), negative = money in (refunds, statement credits, payments, deposits). Use group_by to get totals per merchant, category, month or account instead of listing rows. Payments to credit cards and transfers are excluded unless include_transfers is true.\", \"input_schema\": {\"type\": \"object\", \"properties\": {\"text\": {\"type\": \"string\", \"description\": \"Case-insensitive match on merchant or description, e.g. 'costco' or 'netflix|hulu'.\"}, \"account\": {\"type\": \"string\", \"description\": \"Match on account name, card name or last 4 digits.\"}, \"category\": {\"type\": \"string\", \"description\": \"Spending category: one of dining, grocery, gas, costco, costcogas, amazon, airline, alaska, united, hotel, carrental, rideshare, fooddelivery, streaming, tickets, homeimprovement, department, drugstore, utilities, travel, entertainment, transit, other; or a Plaid category such as FOOD_AND_DRINK.\"}, \"date_from\": {\"type\": \"string\", \"description\": \"YYYY-MM-DD, inclusive.\"}, \"date_to\": {\"type\": \"string\", \"description\": \"YYYY-MM-DD, inclusive.\"}, \"direction\": {\"type\": \"string\", \"enum\": [\"out\", \"in\", \"all\"], \"description\": \"out = spending (default), in = refunds/credits/deposits.\"}, \"min_amount\": {\"type\": \"number\"}, \"max_amount\": {\"type\": \"number\"}, \"group_by\": {\"type\": \"string\", \"enum\": [\"none\", \"merchant\", \"category\", \"month\", \"account\"]}, \"include_transfers\": {\"type\": \"boolean\"}, \"limit\": {\"type\": \"integer\", \"description\": \"Rows or groups to return, default 25, max 200.\"}}}}, {\"name\": \"benefits_status\", \"description\": \"Credit card benefits as the dashboard's Benefits tab sees them today: each statement credit with its value, how much was used this period, what's left and the deadline; welcome bonus progress; card-linked offers; and per annual-fee card the credits redeemed this year versus the fee.\", \"input_schema\": {\"type\": \"object\", \"properties\": {\"card\": {\"type\": \"string\", \"description\": \"Optional card name filter, e.g. 'Reserve' or 'Platinum'.\"}, \"only_open\": {\"type\": \"boolean\", \"description\": \"Only credits with money left this period.\"}}}}, {\"name\": \"best_card_for\", \"description\": \"Rank the household's cards for a purchase at a merchant or in a category, using each card's earn rates, rotating categories, point values, routing rules and any statement credit the purchase would trigger.\", \"input_schema\": {\"type\": \"object\", \"properties\": {\"merchant\": {\"type\": \"string\"}, \"category\": {\"type\": \"string\"}}}}], messages: msgs } } }];"
+      },
+      "id": "3cebc7ba-eed8-4026-8d55-0fe14b60f00f",
+      "name": "Start Chat",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1100,
+        0
+      ],
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.anthropic.com/v1/messages",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "specifyHeaders": "keypair",
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "anthropic-version",
+              "value": "2023-06-01"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.req) }}",
+        "options": {
+          "timeout": 90000
+        }
+      },
+      "id": "26e66a6c-1785-41f7-b6e1-c8ff319bb6b9",
+      "name": "Call Claude",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1320,
+        0
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "JtxkvKNItc2xaiWj",
+          "name": "Anthropic API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const pt = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Los_Angeles', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());\n\nconst resp = $input.first().json;\nconst prev = $runIndex === 0 ? $('Start Chat').first().json : $('Handle Reply').all(0, $runIndex - 1)[0].json;\nconst req = prev.req;\nif (!resp || !Array.isArray(resp.content)) throw new Error('Claude error: ' + JSON.stringify(resp).slice(0, 300));\nconst content = resp.content;\nconst messages = [...req.messages, { role: 'assistant', content }];\nconst calls = content.filter(c => c.type === 'tool_use');\n\nif (resp.stop_reason !== 'tool_use' || !calls.length) {\n  const answer = content.filter(c => c.type === 'text').map(c => c.text).join('\\n').trim();\n  return [{ json: { done: true, answer: answer || 'I could not find an answer to that.', tools: prev.tools_used } }];\n}\n\n// ---------- data (loaded once per run by the Mongo nodes) ----------\nconst [catalog, engineSrc] = await Promise.all([\n  this.helpers.httpRequest({ url: 'https://money.dionshields.com/benefits-catalog.json', json: true }),\n  this.helpers.httpRequest({ url: 'https://money.dionshields.com/benefits-engine.js', json: false }),\n]);\nconst BE = new Function('globalThis', 'window', 'module', String(engineSrc) + '\\nreturn globalThis.BenefitsEngine;')({}, undefined, undefined);\nconst now = BE.parse(pt);\nconst cardDocs = $('Find Cards').all().map(i => i.json).filter(a => a.account_id);\nconst bankDocs = $('Find Bank Accounts').all().map(i => i.json).filter(a => a.account_id && !cardDocs.some(c => c.account_id === a.account_id));\nconst acctName = {};\nfor (const a of [...cardDocs, ...bankDocs]) acctName[a.account_id] = `${a.display_name || a.official_name || a.name || 'Account'}${a.mask ? ' \u00b7\u00b7' + a.mask : ''}`;\nconst tx = $('Find Transactions').all().map(i => i.json).filter(t => t.transaction_id && t.date).map(t => ({\n  date: String(t.date).slice(0, 10), amount: +t.amount, name: t.name || '', merchant_name: t.merchant_name || '',\n  category: t.category || (t.personal_finance_category && t.personal_finance_category.primary) || null,\n  pending: !!t.pending, account_id: t.account_id }));\nconst stDoc = $('Find State').first()?.json || {};\nconst state = stDoc.state_json ? JSON.parse(stDoc.state_json) : {};\nconst S = { enrolled: {}, used: {}, amounts: {}, dismissed: {}, relevant: {}, offers: [], bonuses: {}, ...state };\nconst classify = BE.buildClassifier(catalog);\nconst byAcct = {};\nfor (const t of tx) (byAcct[t.account_id] = byAcct[t.account_id] || []).push(t);\nconst cards = BE.matchCards(catalog, cardDocs).map(({ def, acct }) => BE.prepCard(def, acct, byAcct[acct.account_id] || []));\nconst r2 = n => Math.round(n * 100) / 100;\nconst TRANSFER = /payment|autopay|pymt|thank you|transfer|xfer|zelle|venmo cashout/i;\n\nconst tools = {\n  list_accounts() {\n    const pick = (a, kind) => {\n      const o = { name: acctName[a.account_id], kind, type: a.type, subtype: a.subtype, institution: a.institution_name, tag: a.tag || undefined,\n        balance: a.current_balance ?? a.balances?.current, available: a.available_balance ?? a.available_credit ?? a.balances?.available,\n        limit: a.credit_limit ?? a.balances?.limit };\n      for (const k of ['next_payment_due_date', 'minimum_payment_amount', 'last_statement_balance', 'last_statement_issue_date', 'last_payment_amount', 'last_payment_date'])\n        if (a[k] != null) o[k] = a[k];\n      if (a.error_code) o.sync_error = a.error_code;\n      return o;\n    };\n    return { as_of: pt, credit_cards: cardDocs.map(a => pick(a, 'credit card')), other_accounts: bankDocs.map(a => pick(a, a.type || 'account')) };\n  },\n  search_transactions(q) {\n    const textRe = q.text ? new RegExp(q.text, 'i') : null;\n    const acct = q.account ? String(q.account).toLowerCase() : null;\n    const cat = q.category ? String(q.category).toLowerCase() : null;\n    const dir = q.direction || 'out';\n    let rows = tx.filter(t => {\n      if (q.date_from && t.date < q.date_from) return false;\n      if (q.date_to && t.date > q.date_to) return false;\n      if (dir === 'out' && t.amount <= 0) return false;\n      if (dir === 'in' && t.amount >= 0) return false;\n      if (!q.include_transfers && TRANSFER.test(t.name)) return false;\n      if (q.min_amount != null && Math.abs(t.amount) < q.min_amount) return false;\n      if (q.max_amount != null && Math.abs(t.amount) > q.max_amount) return false;\n      if (textRe && !textRe.test(`${t.merchant_name} ${t.name}`)) return false;\n      if (acct && !(acctName[t.account_id] || '').toLowerCase().includes(acct)) return false;\n      if (cat && classify(t) !== cat && String(t.category || '').toLowerCase() !== cat) return false;\n      return true;\n    });\n    const total = r2(rows.reduce((s, t) => s + t.amount, 0));\n    const span = rows.length ? { first: rows.reduce((m, t) => t.date < m ? t.date : m, rows[0].date), last: rows.reduce((m, t) => t.date > m ? t.date : m, rows[0].date) } : null;\n    const limit = Math.min(200, Math.max(1, q.limit || 25));\n    const g = q.group_by && q.group_by !== 'none' ? q.group_by : null;\n    if (g) {\n      const key = t => g === 'merchant' ? (t.merchant_name || t.name) : g === 'category' ? (BE.CAT_LABEL[classify(t)] || classify(t)) : g === 'month' ? t.date.slice(0, 7) : acctName[t.account_id];\n      const m = {};\n      for (const t of rows) { const k = key(t) || 'Unknown'; const o = m[k] || (m[k] = { group: k, total: 0, count: 0 }); o.total += t.amount; o.count++; }\n      let groups = Object.values(m).map(o => ({ ...o, total: r2(o.total) }));\n      groups.sort(g === 'month' ? (a, b) => b.group.localeCompare(a.group) : (a, b) => Math.abs(b.total) - Math.abs(a.total));\n      return { count: rows.length, total, date_span: span, groups: groups.slice(0, limit), more_groups: Math.max(0, groups.length - limit) };\n    }\n    rows.sort((a, b) => b.date.localeCompare(a.date));\n    return { count: rows.length, total, date_span: span, rows: rows.slice(0, limit).map(t => ({ date: t.date, merchant: t.merchant_name || t.name, description: t.name, amount: t.amount, account: acctName[t.account_id], category: BE.CAT_LABEL[classify(t)] || classify(t), pending: t.pending || undefined })), more_rows: Math.max(0, rows.length - limit) };\n  },\n  benefits_status(q) {\n    const f = q.card ? String(q.card).toLowerCase() : null;\n    const Y = now.getFullYear();\n    const credits = [], fees = [];\n    for (const c of cards) {\n      if (f && !c.name.toLowerCase().includes(f)) continue;\n      let redeemed = 0, value = 0;\n      for (const b of c.benefits) {\n        const e = BE.evaluate(b, c, Y, now, S);\n        if (e.kind === 'none' || e.dismissed) continue;\n        const own = BE.ownable(e);\n        if (e.periods && own && e.kind !== 'threshold') { redeemed += e.yearUsed; value += e.yearValue; }\n        if (!e.cur || e.kind === 'perk') continue;\n        if (q.only_open && !(['open', 'partial'].includes(e.status) && e.remaining > 0)) continue;\n        credits.push({ card: c.name, benefit: b.name, period: e.cur.p.label, value: e.cur.value, used: r2(e.cur.usedCapped), left: r2(e.remaining || 0), status: e.status,\n          deadline: e.deadline ? BE.ymd(e.deadline) : null, days_left: e.daysLeft, needs_enrollment: !!(b.enroll && !e.enrolled) || undefined,\n          primary_cardmember_only: own ? undefined : true, how: b.how, year_used: r2(e.yearUsed), year_value: e.yearValue });\n      }\n      if (c.annualFee > 0) fees.push({ card: c.name, annual_fee: c.annualFee, credits_redeemed_this_year: r2(redeemed), credits_available_this_year: r2(value), fee_note: c.feeNote });\n    }\n    const offers = (S.offers || []).map(o => BE.evalOffer(o, cards, now)).map(x => ({ merchant: x.o.merchant, card: x.card?.name, reward: x.reward, spend_required: x.o.spend || 0, expires: x.o.expires, status: x.status, spent: r2(x.spent) }));\n    const bonuses = Object.entries(S.bonuses || {}).map(([k, bn]) => { const c = cards.find(x => x.key === k); if (!c) return null; const x = BE.evalBonus(c, bn, now);\n      return { card: c.name, bonus: bn.reward, spend_target: x.target, spent: r2(x.spend), left: r2(x.left), deadline: bn.deadline, days_left: x.daysLeft, done: x.done }; }).filter(Boolean);\n    credits.sort((a, b) => (a.days_left ?? 9999) - (b.days_left ?? 9999));\n    return { as_of: pt, credits, annual_fee_cards: fees, welcome_bonuses: bonuses, offers };\n  },\n  best_card_for(q) {\n    const probe = q.merchant || '';\n    const cat = q.category ? String(q.category).toLowerCase() : classify({ merchant_name: probe, name: probe, category: null });\n    const ov = (catalog.routingOverrides || {})[cat];\n    const ovHit = ov && (!ov.re || !probe || new RegExp(ov.re, 'i').test(probe));\n    const ranked = cards.filter(c => c.role !== 'mirror').map(c => {\n      const r = BE.rateFor(c, cat, pt);\n      const cents = r.rate * (c.currency?.cpp ?? 1);\n      const notes = []; let bonus = 0, triggers = 0;\n      if (r.rotating) notes.push(`rotating 5% this quarter (${r.rotating})`);\n      if (probe) for (const b of c.benefits) {\n        const e = BE.evaluate(b, c, now.getFullYear(), now, S);\n        const rx = b.track && (b.track.spendRe || b.track.creditRe);\n        if (rx && e.remaining > 0 && ['open', 'partial'].includes(e.status) && BE.ownable(e) && new RegExp(rx, 'i').test(probe)) { notes.push(`triggers ${b.name}, ${r2(e.remaining)} dollars left this period`); bonus += 100; triggers++; }\n      }\n      if (ovHit && ov.card === c.key && (!ov.re || triggers)) { notes.push(ov.why); bonus += 50; }\n      return { card: c.name, role: c.role, earn: BE.rateText(c, r.rate) + ' ' + (c.currency?.unit || ''), cents_per_dollar: r2(cents), notes, score: cents + bonus };\n    }).sort((a, b) => b.score - a.score).slice(0, 5).map(({ score, ...x }) => x);\n    return { category: cat, category_label: BE.CAT_LABEL[cat] || cat, ranked };\n  },\n};\n\nconst results = calls.map(c => {\n  let out;\n  try { out = tools[c.name] ? tools[c.name](c.input || {}) : { error: 'unknown tool' }; }\n  catch (e) { out = { error: e.message }; }\n  return { type: 'tool_result', tool_use_id: c.id, content: JSON.stringify(out).slice(0, 60000) };\n});\nmessages.push({ role: 'user', content: results });\nconst turns = prev.turns + 1;\nconst next = { ...req, messages };\nif (turns >= 6 - 1) next.tool_choice = { type: 'none' };\nreturn [{ json: { done: false, turns, tools_used: [...prev.tools_used, ...calls.map(c => c.name)], req: next } }];"
+      },
+      "id": "c8c3189f-497c-43e3-b748-c27457218c01",
+      "name": "Handle Reply",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1540,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "6bca0092-67cc-47f1-95f5-931eb5891524",
+              "leftValue": "={{ $json.done }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "e7f5b3ea-ea2f-427b-8d0e-f254815fdaf8",
+      "name": "Done?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        1760,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ answer: $json.answer, tools: $json.tools }) }}",
+        "options": {
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Cache-Control",
+                "value": "no-store"
+              }
+            ]
+          }
+        }
+      },
+      "id": "ab75ce8a-5ead-4327-80da-866bcea9a9b2",
+      "name": "Respond",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1980,
+        -100
+      ]
+    }
+  ],
+  "connections": {
+    "Ask": {
+      "main": [
+        [
+          {
+            "node": "Find Cards",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find Cards": {
+      "main": [
+        [
+          {
+            "node": "Find Bank Accounts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find Bank Accounts": {
+      "main": [
+        [
+          {
+            "node": "Find Transactions",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find Transactions": {
+      "main": [
+        [
+          {
+            "node": "Find State",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find State": {
+      "main": [
+        [
+          {
+            "node": "Start Chat",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Start Chat": {
+      "main": [
+        [
+          {
+            "node": "Call Claude",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Call Claude": {
+      "main": [
+        [
+          {
+            "node": "Handle Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Handle Reply": {
+      "main": [
+        [
+          {
+            "node": "Done?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Done?": {
+      "main": [
+        [
+          {
+            "node": "Respond",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Call Claude",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/Los_Angeles"
+  }
+}

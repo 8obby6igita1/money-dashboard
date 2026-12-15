@@ -67,6 +67,10 @@ project (adds `BLOB_READ_WRITE_TOKEN`), then redeploy. Until then the function a
     `window.BenefitsEngine`). The n8n "Find Due Credits" node downloads the deployed copy each run, so deploying the
     site updates the reminders too.
   - State lives in the benefits-api `state` document: `enrolled`, `used`, `amounts`, `dismissed`, `relevant`, `offers`, `bonuses`.
+- **Ask panel** (`ask.js`, button bottom right or `A`): chat with Claude about your own data. Backend is the n8n
+  "Money AI (Ask)" workflow (`n8n/build_money_ai.py`), POST `/webhook/money-ai/ask` with the session JWT. Claude gets
+  read-only tools: `list_accounts`, `search_transactions`, `benefits_status`, `best_card_for` (the last two run
+  `benefits-engine.js`). Uses the n8n "Anthropic API" credential; the conversation stays in this tab's sessionStorage.
 - **Privacy mode** (eye button, or `H`) blurs every amount; the choice is remembered per browser.
 
 ## Keyboard shortcuts

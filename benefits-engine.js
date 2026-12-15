@@ -172,6 +172,30 @@
 
 
 
+  // ---------- classification & earning ----------
+  function buildClassifier(catalog) {
+    const order = ['costcogas', 'grocery', 'costco', 'amazon', 'alaska', 'united', 'airline', 'hotel', 'carrental', 'fooddelivery', 'rideshare', 'streaming', 'tickets', 'homeimprovement', 'department', 'drugstore', 'utilities', 'gas'];
+    const CAT_ORDER = order.filter(k => catalog.categories[k]).map(k => [k, re(catalog.categories[k])]);
+    return t => {
+      const s = text(t);
+      for (const [k, r] of CAT_ORDER) if (r.test(s)) return k;
+      return catalog.plaidCategoryMap[t.category] || 'other';
+    };
+  }
+  const FALLBACK = { alaska: ['airline', 'travel'], united: ['airline', 'travel'], airline: ['travel'], hotel: ['travel'], carrental: ['travel'], rideshare: ['transit'], fooddelivery: ['dining'], costcogas: ['gas'], streaming: ['entertainment'], tickets: ['entertainment'] };
+  function rateFor(card, cat, date) {
+    for (const r of card.rotating || []) {
+      if (date >= r.from && date <= r.to && r.cats.includes(cat)) return { rate: r.rate, cap: r.cap, capKey: r.from, rotating: r.label };
+    }
+    const e = card.earn || {};
+    for (const c of [cat, ...(FALLBACK[cat] || [])]) if (e[c] != null) return { rate: e[c], via: c };
+    return { rate: e.default ?? 1, via: 'default' };
+  }
+  const cpd = (card, cat, date) => rateFor(card, cat, date).rate * (card.currency?.cpp ?? 1);
+  const isCash = c => c.currency?.unit === 'cash' || /cash/i.test(c.currency?.unit || '');
+  const rateText = (c, r) => `${r}${isCash(c) ? '%' : 'x'}`;
+  const CAT_LABEL = { grocery: 'Groceries', dining: 'Dining', costco: 'Costco', costcogas: 'Costco gas', amazon: 'Amazon', alaska: 'Alaska Airlines', united: 'United Airlines', airline: 'Other airlines', hotel: 'Hotels', carrental: 'Car rental', rideshare: 'Uber / Lyft', fooddelivery: 'Food delivery', streaming: 'Streaming', tickets: 'Event tickets', homeimprovement: 'Home improvement', department: 'Department stores', drugstore: 'Drugstores', utilities: 'Utilities & phone', gas: 'Gas', travel: 'Other travel', entertainment: 'Entertainment', transit: 'Transit', other: 'Everything else' };
+
   // Annual fee date from the card's own transactions (drives anniversary-year credits).
   function prepCard(def, acct, tx) {
     const c = { ...def, acct, tx: (tx || []).filter(t => !t.pending || t.amount > 0) };
@@ -246,7 +270,7 @@
 
   const E = { money, pad, ymd, today, parse, addDays, daysBetween, re, reLit, text, isFeeOrInterest, isPayment, isPurchase, fmtDate, fmtFull, plural,
     periodFor, periodsInYear, periodValue, CADENCE_TEXT, measure, evaluate, relevantTo, ownable, evalOffer, evalBonus, prepCard, matchCards,
-    reminders, REMINDER_DEFAULTS };
+    reminders, REMINDER_DEFAULTS, buildClassifier, rateFor, cpd, isCash, rateText, CAT_LABEL };
   root.BenefitsEngine = E;
   if (typeof module !== 'undefined' && module.exports) module.exports = E;
 })(typeof window !== 'undefined' ? window : globalThis);

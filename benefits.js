@@ -63,30 +63,9 @@
   const saveView = () => { try { localStorage.setItem(VIEW_KEY, JSON.stringify({ tab: view.tab, card: view.card })); } catch { /* ignore */ } };
 
 
-  // ---------- classification & earning ----------
-  let CAT_ORDER = [];
+  // ---------- classification & earning (engine) ----------
   let classify = () => 'other';
-  function buildClassifier(catalog) {
-    const order = ['costcogas', 'grocery', 'costco', 'amazon', 'alaska', 'united', 'airline', 'hotel', 'carrental', 'fooddelivery', 'rideshare', 'streaming', 'tickets', 'homeimprovement', 'department', 'drugstore', 'utilities', 'gas'];
-    CAT_ORDER = order.filter(k => catalog.categories[k]).map(k => [k, re(catalog.categories[k])]);
-    return t => {
-      const s = text(t);
-      for (const [k, r] of CAT_ORDER) if (r.test(s)) return k;
-      return catalog.plaidCategoryMap[t.category] || 'other';
-    };
-  }
-  const FALLBACK = { alaska: ['airline', 'travel'], united: ['airline', 'travel'], airline: ['travel'], hotel: ['travel'], carrental: ['travel'], rideshare: ['transit'], fooddelivery: ['dining'], costcogas: ['gas'], streaming: ['entertainment'], tickets: ['entertainment'] };
-  function rateFor(card, cat, date) {
-    for (const r of card.rotating || []) {
-      if (date >= r.from && date <= r.to && r.cats.includes(cat)) return { rate: r.rate, cap: r.cap, capKey: r.from, rotating: r.label };
-    }
-    const e = card.earn || {};
-    for (const c of [cat, ...(FALLBACK[cat] || [])]) if (e[c] != null) return { rate: e[c], via: c };
-    return { rate: e.default ?? 1, via: 'default' };
-  }
-  const cpd = (card, cat, date) => rateFor(card, cat, date).rate * (card.currency?.cpp ?? 1);
-  const isCash = c => c.currency?.unit === 'cash' || /cash/i.test(c.currency?.unit || '');
-  const rateText = (c, r) => `${r}${isCash(c) ? '%' : 'x'}`;
+  const { buildClassifier, rateFor, cpd, isCash, rateText } = E;
 
   // ---------- data ----------
   let model = null;
@@ -183,7 +162,7 @@
   const top = o => Object.entries(o).sort((a, b) => b[1] - a[1])[0]?.[0] || '';
 
   // ---------- render helpers ----------
-  const CAT_LABEL = { grocery: 'Groceries', dining: 'Dining', costco: 'Costco', costcogas: 'Costco gas', amazon: 'Amazon', alaska: 'Alaska Airlines', united: 'United Airlines', airline: 'Other airlines', hotel: 'Hotels', carrental: 'Car rental', rideshare: 'Uber / Lyft', fooddelivery: 'Food delivery', streaming: 'Streaming', tickets: 'Event tickets', homeimprovement: 'Home improvement', department: 'Department stores', drugstore: 'Drugstores', utilities: 'Utilities & phone', gas: 'Gas', travel: 'Other travel', entertainment: 'Entertainment', transit: 'Transit', other: 'Everything else' };
+  const CAT_LABEL = E.CAT_LABEL;
   const STATUS = { used: ['Used', 'good'], partial: ['Partly used', 'warn'], likely: ['Likely used', 'good'], open: ['Unused', 'bad'], upcoming: ['Upcoming', ''], missed: ['Missed', 'bad'], perk: ['Perk', ''], expired: ['Ended', ''] };
   const badge = st => { const [t, k] = STATUS[st] || [st, '']; return `<span class="bn-badge ${k}">${t}</span>`; };
   const ICONS = {

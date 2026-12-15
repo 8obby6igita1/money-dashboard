@@ -2776,6 +2776,7 @@ function showShortcuts() {
     <dt><kbd>/</kbd></dt><dd>Search transactions on a card or account page</dd>
     <dt><kbd>H</kbd></dt><dd>Hide or show balances</dd>
     <dt><kbd>R</kbd></dt><dd>Sync all accounts</dd>
+    <dt><kbd>A</kbd></dt><dd>Ask about your money</dd>
     <dt><kbd>Esc</kbd></dt><dd>Back from a card or account page; close dialogs</dd>
     <dt><kbd>?</kbd></dt><dd>This list</dd></dl>
     <div style="display:flex;justify-content:flex-end"><button data-close class="primary">Done</button></div>`);
@@ -2797,5 +2798,6 @@ route().then(() => cached(BASE + '/settings')).then(r => updateAlertsBtn(r.alert
 </script>
   <script src="/benefits-engine.js" defer></script>
   <script src="/benefits.js" defer></script>
+  <script src="/ask.js" defer></script>
 </body>
 </html>
