@@ -658,6 +658,7 @@
     <div class="view-head">
       <h2 tabindex="-1">Credit cards</h2>
       <button class="ghost" data-toggle-all="cards">Collapse all</button>
+      <button id="add-apple" title="Apple Card isn't on Plaid; add it from a statement export">+ Apple Card</button>
       <button id="link" class="primary">+ Link card</button>
     </div>
     <div class="stats" id="stats"></div>
@@ -886,6 +887,7 @@ function artStatus(c) {
 }
 // Some issuers (e.g. Discover) don't report a limit through Plaid. A limit the user enters
 // (credit_limit_manual) is used for every calculation; Plaid's value is kept for reference.
+const isManual = c => String(c?.item_id || '').startsWith('manual-');
 function normalizeCard(c) {
   c.plaid_limit = c.credit_limit ?? null;
   // A reported limit of 0 means "no preset spending limit" (charge cards such as an Amex Platinum, or an
@@ -1393,11 +1395,11 @@ async function loadDetail(id, { keepView = false } = {}) {
     <details class="settings" id="d-settings"${settingsOpen.card ? ' open' : ''}><summary><span class="caret" aria-hidden="true">›</span>Card settings · name, type, limit, image</summary>
     <div class="art-form">
       <label class="cell-label" for="nm-input">Card name</label>
-      <p class="muted" style="font-size:13px;margin:2px 0 6px">Plaid reports this card as “${esc(cleanIssuerName(c.official_name) || cleanIssuerName(c.name) || 'unnamed')}”. Set the name you want to see.</p>
+      <p class="muted" style="font-size:13px;margin:2px 0 6px">${isManual(c) ? 'Imported from statements.' : `Plaid reports this card as “${esc(cleanIssuerName(c.official_name) || cleanIssuerName(c.name) || 'unnamed')}”.`} Set the name you want to see.</p>
       <input id="nm-input" maxlength="80" placeholder="${esc(cleanIssuerName(c.official_name) || 'e.g. Sapphire Reserve')}" value="${esc(c.display_name || '')}" style="width:100%;margin-bottom:14px">
       ${tagControl(c)}
       <label class="cell-label" for="limit-input">Credit limit</label>
-      <p class="muted" style="font-size:13px;margin:2px 0 6px">${c.plaid_limit != null
+      <p class="muted" style="font-size:13px;margin:2px 0 6px">${isManual(c) ? `<strong>Apple Card's export doesn't include the limit.</strong> Enter it (Wallet → Apple Card → Card Balance) so utilization is accurate.` : c.plaid_limit != null
         ? `Plaid reports ${money(c.plaid_limit)}. Enter a different amount only if that's wrong.`
         : `<strong>Plaid doesn't report a limit for this card.</strong> Enter it so utilization and available credit are accurate.`}
         Leave empty to use Plaid's value.</p>
@@ -1427,7 +1429,8 @@ async function loadDetail(id, { keepView = false } = {}) {
   $('#d-stats').innerHTML = `
     <div class="stat"><div class="label">Next payment</div><div class="value">${nextLabel}</div>
       <div class="sub">${billedToPrimary(c) ? "Shares the main account's statement" : dueBadge(c) + stmtRemainingNote(c)}</div>
-      ${paySite(c) ? `<div style="margin-top:8px">${payLink(c, { text: `Sign in to ${paySite(c).label}` })}</div>` : ''}</div>
+      ${paySite(c) ? `<div style="margin-top:8px">${payLink(c, { text: `Sign in to ${paySite(c).label}` })}</div>` : ''}
+      ${window.AppleCard?.detailActions(c) || ''}</div>
     <div class="stat"><div class="label">Statement balance</div><div class="value num">${money(c.last_statement_balance)}</div>
       <div class="sub num">Min ${money(c.minimum_payment)}${c.last_statement_date ? ' · Closed ' + fmtDate(c.last_statement_date) : ''}</div></div>
     <div class="stat"><div class="label">Last payment</div><div class="value num">${lastPay ? money(c.last_payment_amount) : '—'}</div>
@@ -1624,7 +1627,7 @@ async function loadAccounts(opts) {
   setSynced();
   return acctData;
 }
-const lastSyncedAt = () => (acctData.items || []).map(i => i.last_synced).filter(Boolean).sort().pop();
+const lastSyncedAt = () => (acctData.items || []).filter(i => !i.manual).map(i => i.last_synced).filter(Boolean).sort().pop();
 const STALE_HOURS = 24;
 function relTime(iso) {
   const m = Math.round((Date.now() - Date.parse(iso)) / 60000);
@@ -1845,13 +1848,14 @@ function connSummary(list) {
 let connOpen = (() => { try { return new Set(JSON.parse(localStorage.getItem('groups:conn-open') || '[]')); } catch { return new Set(); } })();
 function renderConnections() {
   const items = [...acctData.items].sort((a, b) => String(a.institution_name).localeCompare(String(b.institution_name)));
-  $('#ov-conn-count').textContent = `${items.length} of 10 included in Plaid's trial plan`;
+  $('#ov-conn-count').textContent = `${items.filter(i => !i.manual).length} of 10 included in Plaid's trial plan`;
   $('#ov-conn').innerHTML = items.map(i => {
     const kind = i.kind || 'cards';
     const list = connAccounts(i.item_id);
     const open = connOpen.has(i.item_id);
     const detailId = 'conn-d-' + String(i.item_id).replace(/[^A-Za-z0-9_-]/g, '');
-    const status = i.error_code ? `<span class="status-bad">${esc(i.error_code === 'ITEM_LOGIN_REQUIRED' ? 'Sign-in expired' : i.error_code)}</span>`
+    const status = i.manual ? (i.last_synced ? '<span class="status-ok">Imported</span>' : '<span class="status-wait">No statement yet</span>')
+      : i.error_code ? `<span class="status-bad">${esc(i.error_code === 'ITEM_LOGIN_REQUIRED' ? 'Sign-in expired' : i.error_code)}</span>`
       : i.last_synced ? '<span class="status-ok">Connected</span>' : '<span class="status-wait">Waiting for first sync</span>';
     const detail = `<tr class="conn-detail" id="${detailId}"${open ? '' : ' hidden'}><td colspan="5">${list.length
       ? `<ul class="conn-accts">${list.map(x => `<li><a href="${esc(x.href)}"><span>${esc(x.name)}${x.mask ? ` <span class="muted">••${esc(x.mask)}</span>` : ''}${tagBadge(x.tagged)}
@@ -1864,9 +1868,10 @@ function renderConnections() {
           aria-label="Show accounts for this ${esc(i.institution_name || '')} connection">›</button>
         <div><strong>${esc(i.institution_name || 'Unknown')}</strong>
           <div class="conn-sum">${plural(list.length, 'account')} · ${esc(connSummary(list))}</div></div></div></td>
-      <td class="hide-sm muted">${KIND_LABEL[kind] || kind}</td>
+      <td class="hide-sm muted">${i.manual ? 'Card · statements' : KIND_LABEL[kind] || kind}</td>
       <td>${status}</td><td class="hide-sm muted num" title="${i.last_synced ? esc(new Date(i.last_synced).toLocaleString()) : ''}">${i.last_synced ? relTime(i.last_synced) : '—'}</td>
-      <td><div class="actions">${kind !== 'investments' ? `<button data-add-accounts="${esc(i.item_id)}" title="Share more accounts (e.g. checking or savings) from this bank">Add accounts</button>` : ''}
+      <td><div class="actions">${i.manual ? '<button data-apple="import" title="Import the latest Apple Card statement">Import statement</button>'
+        : kind !== 'investments' ? `<button data-add-accounts="${esc(i.item_id)}" title="Share more accounts (e.g. checking or savings) from this bank">Add accounts</button>` : ''}
         ${i.error_code ? `<button data-reconnect="${esc(i.item_id)}">Reconnect</button>` : ''}</div></td></tr>${detail}`;
   }).join('') || '<tr><td colspan="5" class="muted">Nothing linked yet.</td></tr>';
 }
@@ -1887,7 +1892,7 @@ $('#ov-conn').addEventListener('click', e => {
   if (ra) return confirmRemoveAccount(ra.dataset.rmAcct, ra.dataset.item, ra);
   const ri = e.target.closest('[data-rm-item]');
   if (ri) return confirmRemoveItem(ri.dataset.rmItem, ri);
-  if (e.target.closest('a')) return;
+  if (e.target.closest('a, [data-apple]')) return;
   const row = e.target.closest('tr.conn-row');
   if (row) toggleConn(row.dataset.conn);
 });
@@ -2723,6 +2728,10 @@ async function chooseBank(btn) {
   });
 }
 $('#link').addEventListener('click', e => openLink({ kind: 'cards' }, e.currentTarget));
+$('#add-apple').addEventListener('click', e => {
+  const c = cards.find(x => window.AppleCard?.isApple(x));
+  c ? (location.hash = 'card/' + c.account_id) : window.AppleCard?.openImport(null, e.currentTarget);
+});
 $('#link-cash').addEventListener('click', e => chooseBank(e.currentTarget));
 $('#link-inv').addEventListener('click', e => openLink({ kind: 'investments' }, e.currentTarget));
 
@@ -2805,5 +2814,6 @@ route().then(() => cached(BASE + '/settings')).then(r => updateAlertsBtn(r.alert
   <script src="/benefits.js" defer></script>
   <script src="/ask.js" defer></script>
   <script src="/bills.js" defer></script>
+  <script src="/apple.js" defer></script>
 </body>
 </html>

@@ -1,0 +1,1283 @@
+{
+ "nodes": [
+  {
+   "parameters": {
+    "httpMethod": "POST",
+    "path": "cards-api/apple/import",
+    "responseMode": "responseNode",
+    "options": {
+     "allowedOrigins": "https://money.dionshields.com"
+    },
+    "authentication": "jwtAuth"
+   },
+   "id": "8ee61d13-08d1-4836-aef1-2a949d9e7013",
+   "name": "POST /cards-api/apple/import",
+   "type": "n8n-nodes-base.webhook",
+   "typeVersion": 2,
+   "position": [
+    0,
+    9400
+   ],
+   "credentials": {
+    "jwtAuth": {
+     "id": "0niaeZaeJcSulmOg",
+     "name": "Dashboard Session JWT"
+    }
+   },
+   "webhookId": "9aa76f79-7ca9-4ad1-a940-5d83d17bbb20"
+  },
+  {
+   "parameters": {
+    "jsCode": "// Parses an Apple Card statement export (OFX/QFX or CSV) into dashboard transactions.\n// Pure function, no dependencies: embedded verbatim in the n8n \"Parse Statement\" Code node by\n// build_import_nodes.py, and run directly by test_statement_parser.mjs.\n//\n// Output amounts follow Plaid: positive = money out (purchases, interest), negative = money in\n// (payments, refunds, Daily Cash credits).\nfunction parseStatement(text, { accountId = 'apple-card' } = {}) {\n  text = String(text || '').replace(/^\ufeff/, '');\n  if (!text.trim()) throw new Error('The file is empty.');\n  const isOfx = /<OFX>/i.test(text) || /OFXHEADER/i.test(text);\n  return isOfx ? parseOfx(text, accountId) : parseCsv(text, accountId);\n}\n\n// ---------- shared ----------\nconst round2 = n => Math.round(n * 100) / 100;\nfunction hash(s) {                                   // FNV-1a, 2 rounds, 16 hex chars; stable ids for CSV rows\n  let h1 = 0x811c9dc5, h2 = 0x01000193 ^ 0x5bd1e995;\n  for (let i = 0; i < s.length; i++) {\n    const c = s.charCodeAt(i);\n    h1 = Math.imul(h1 ^ c, 0x01000193) >>> 0;\n    h2 = Math.imul(h2 ^ c, 0x5bd1e995) >>> 0;\n  }\n  return h1.toString(16).padStart(8, '0') + h2.toString(16).padStart(8, '0');\n}\nconst titleish = s => String(s || '').replace(/\\s+/g, ' ').trim();\n\n// Apple Card categories -> Plaid personal_finance_category primaries, so category chips, the Ask panel\n// and the Benefits matcher treat these like every other card's transactions.\nconst CATEGORY = {\n  restaurants: 'FOOD_AND_DRINK', grocery: 'FOOD_AND_DRINK', 'food & drink': 'FOOD_AND_DRINK',\n  gas: 'TRANSPORTATION', transportation: 'TRANSPORTATION', travel: 'TRAVEL', airlines: 'TRAVEL', hotels: 'TRAVEL',\n  shopping: 'GENERAL_MERCHANDISE', electronics: 'GENERAL_MERCHANDISE', clothing: 'GENERAL_MERCHANDISE',\n  entertainment: 'ENTERTAINMENT', health: 'MEDICAL', medical: 'MEDICAL', utilities: 'RENT_AND_UTILITIES',\n  services: 'GENERAL_SERVICES', 'other': 'GENERAL_MERCHANDISE',\n  payment: 'LOAN_PAYMENTS', 'debit': 'TRANSFER_IN', credit: 'TRANSFER_IN', interest: 'BANK_FEES', 'installment': 'GENERAL_MERCHANDISE',\n};\nconst mapCategory = c => CATEGORY[String(c || '').trim().toLowerCase()] || null;\n\nfunction finish(txns, meta) {\n  if (!txns.length) throw new Error('No transactions found in that file.');\n  txns.sort((a, b) => a.date.localeCompare(b.date) || a.transaction_id.localeCompare(b.transaction_id));\n  const dates = txns.map(t => t.date);\n  let start = meta.start || dates[0], end = meta.end || dates[dates.length - 1];\n  // Apple Card statements are calendar months. A CSV carries no period, so when every row falls in one\n  // month, treat the import as that whole month (re-importing it then replaces the month cleanly).\n  if (!meta.start && start.slice(0, 7) === end.slice(0, 7)) {\n    const [y, m] = start.split('-').map(Number);\n    start = `${start.slice(0, 7)}-01`;\n    end = `${start.slice(0, 7)}-${String(new Date(Date.UTC(y, m, 0)).getUTCDate()).padStart(2, '0')}`;\n  }\n  const spend = round2(txns.filter(t => t.amount > 0).reduce((s, t) => s + t.amount, 0));\n  const credits = round2(-txns.filter(t => t.amount < 0).reduce((s, t) => s + t.amount, 0));\n  return { format: meta.format, start, end, closing_balance: meta.closing_balance ?? null,\n           closing_date: meta.closing_date || end, count: txns.length, spend, credits, transactions: txns };\n}\n\n// ---------- OFX / QFX (SGML 1.x or XML 2.x) ----------\nfunction ofxDate(v) {\n  const m = String(v || '').match(/^(\\d{4})(\\d{2})(\\d{2})/);\n  return m ? `${m[1]}-${m[2]}-${m[3]}` : null;\n}\nfunction tag(block, name) {\n  // SGML OFX leaves leaf tags unclosed, XML closes them; both end at the next '<'.\n  const m = block.match(new RegExp(`<${name}>([^<\\\\r\\\\n]*)`, 'i'));\n  return m ? decodeEntities(m[1].trim()) : '';\n}\nconst decodeEntities = s => s.replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '\"').replace(/&apos;|&#39;/g, \"'\");\n\nfunction parseOfx(text, accountId) {\n  const blocks = text.match(/<STMTTRN>[\\s\\S]*?(?=<STMTTRN>|<\\/BANKTRANLIST>|$)/gi) || [];\n  const raw = blocks.map(b => ({\n    type: tag(b, 'TRNTYPE').toUpperCase(), date: ofxDate(tag(b, 'DTPOSTED')) || ofxDate(tag(b, 'DTUSER')),\n    amt: parseFloat(tag(b, 'TRNAMT').replace(/,/g, '')), fitid: tag(b, 'FITID'),\n    name: titleish(tag(b, 'NAME')), memo: titleish(tag(b, 'MEMO')),\n  })).filter(r => r.date && Number.isFinite(r.amt));\n  // Credit card OFX normally signs purchases negative. Check against the DEBIT/CREDIT types rather than\n  // assume it, and flip so purchases come out positive.\n  const debits = raw.filter(r => r.type === 'DEBIT' && r.amt !== 0);\n  const negDebits = debits.filter(r => r.amt < 0).length;\n  const flip = debits.length ? negDebits >= debits.length / 2 : raw.filter(r => r.amt < 0).length >= raw.length / 2;\n  const sign = flip ? -1 : 1;\n  const seen = new Map();\n  const txns = raw.map(r => {\n    let id = r.fitid || hash(`${r.date}|${r.amt}|${r.name}|${r.memo}`);\n    const n = (seen.get(id) || 0) + 1; seen.set(id, n);\n    if (n > 1) id += '-' + n;\n    const amount = round2(sign * r.amt);\n    return {\n      transaction_id: `apple-${hash(accountId + '|' + id)}`, account_id: accountId, date: r.date, amount,\n      name: r.memo && r.memo !== r.name ? `${r.name} ${r.memo}`.trim() : r.name,\n      merchant_name: amount > 0 ? r.name : null,\n      category: amount > 0 ? null : (/payment|\\bach\\b|internet transfer|deposit/i.test(r.name + ' ' + r.memo) ? 'LOAN_PAYMENTS' : null),\n      pending: false, source: 'apple_statement', import_ref: r.fitid || null,\n    };\n  });\n  const ledger = text.match(/<LEDGERBAL>[\\s\\S]*?(?=<\\/LEDGERBAL>|<AVAILBAL>|<\\/CCSTMTRS>|<\\/STMTRS>|$)/i);\n  let closing = null, closingDate = null;\n  if (ledger) {\n    const v = parseFloat(tag(ledger[0], 'BALAMT').replace(/,/g, ''));\n    if (Number.isFinite(v)) closing = round2(sign * v);\n    closingDate = ofxDate(tag(ledger[0], 'DTASOF'));\n  }\n  const list = text.match(/<BANKTRANLIST>[\\s\\S]*?(?=<STMTTRN>|<\\/BANKTRANLIST>)/i);\n  const start = list ? ofxDate(tag(list[0], 'DTSTART')) : null, end = list ? ofxDate(tag(list[0], 'DTEND')) : null;\n  return finish(txns, { format: 'ofx', start, end, closing_balance: closing, closing_date: closingDate || end });\n}\n\n// ---------- CSV (Apple's: Transaction Date, Clearing Date, Description, Merchant, Category, Type, Amount (USD), Purchased By) ----------\nfunction csvRows(text) {\n  const rows = []; let row = [], cell = '', q = false;\n  for (let i = 0; i < text.length; i++) {\n    const ch = text[i];\n    if (q) {\n      if (ch === '\"') { if (text[i + 1] === '\"') { cell += '\"'; i++; } else q = false; }\n      else cell += ch;\n    } else if (ch === '\"') q = true;\n    else if (ch === ',') { row.push(cell); cell = ''; }\n    else if (ch === '\\n' || ch === '\\r') {\n      if (ch === '\\r' && text[i + 1] === '\\n') i++;\n      row.push(cell); cell = '';\n      if (row.some(c => c.trim())) rows.push(row);\n      row = [];\n    } else cell += ch;\n  }\n  row.push(cell); if (row.some(c => c.trim())) rows.push(row);\n  return rows;\n}\nfunction csvDate(v) {\n  v = String(v || '').trim();\n  let m = v.match(/^(\\d{1,2})\\/(\\d{1,2})\\/(\\d{2,4})$/);\n  if (m) { const y = m[3].length === 2 ? '20' + m[3] : m[3]; return `${y}-${m[1].padStart(2, '0')}-${m[2].padStart(2, '0')}`; }\n  m = v.match(/^(\\d{4})-(\\d{2})-(\\d{2})/);\n  return m ? `${m[1]}-${m[2]}-${m[3]}` : null;\n}\nfunction parseCsv(text, accountId) {\n  const rows = csvRows(text);\n  if (rows.length < 2) throw new Error('That CSV has no transactions.');\n  const head = rows[0].map(h => h.trim().toLowerCase());\n  const col = (...names) => head.findIndex(h => names.some(n => h === n || h.startsWith(n)));\n  const c = {\n    tdate: col('transaction date', 'date'), cdate: col('clearing date', 'posted date'),\n    desc: col('description'), merchant: col('merchant'), cat: col('category'), type: col('type'), amt: col('amount'),\n    by: col('purchased by'),\n  };\n  if (c.amt < 0 || (c.tdate < 0 && c.cdate < 0)) throw new Error('This CSV is missing the date or amount column. Export it from Apple Card as CSV or OFX.');\n  const seen = new Map();\n  const txns = [];\n  for (const r of rows.slice(1)) {\n    const get = i => (i >= 0 ? String(r[i] ?? '').trim() : '');\n    const date = csvDate(get(c.tdate)) || csvDate(get(c.cdate));   // Apple groups statements by transaction date\n    const amt = parseFloat(get(c.amt).replace(/[$,\\s]/g, '').replace(/^\\((.*)\\)$/, '-$1'));\n    if (!date || !Number.isFinite(amt)) continue;\n    const type = get(c.type), desc = titleish(get(c.desc)), merchant = titleish(get(c.merchant));\n    // Apple's CSV shows purchases positive and payments/credits negative, matching Plaid already.\n    const amount = round2(amt);\n    const base = `${date}|${amount}|${desc}|${merchant}|${type}`;\n    const n = (seen.get(base) || 0) + 1; seen.set(base, n);\n    txns.push({\n      transaction_id: `apple-${hash(accountId + '|' + base + '|' + n)}`, account_id: accountId, date, amount,\n      name: desc || merchant, merchant_name: amount > 0 ? (merchant || desc) : null,\n      category: mapCategory(get(c.cat)) || mapCategory(type), pending: false, source: 'apple_statement',\n      apple_type: type || null, purchased_by: get(c.by) || null,\n    });\n  }\n  return finish(txns, { format: 'csv' });\n}\n\n\n\nconst ITEM_ID = 'manual-apple-card', ACCOUNT_ID = 'apple-card';\nconst pt = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Los_Angeles', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());\nconst num = v => { if (v === '' || v == null) return null; const n = parseFloat(String(v).replace(/[$,\\s]/g, '')); return Number.isFinite(n) ? Math.round(n * 100) / 100 : null; };\nconst isoDate = v => /^\\d{4}-\\d{2}-\\d{2}$/.test(String(v || '')) ? String(v) : null;\n// Apple Card payments are due on the last day of the month after the statement month.\nconst dueAfter = end => { const [y, m] = end.split('-').map(Number); const d = new Date(Date.UTC(y, m + 1, 0)); return d.toISOString().slice(0, 10); };\nconst r2 = n => Math.round(n * 100) / 100;\n\nconst b = $json.body || {};\nconst text = String(b.text || '');\nif (text.length > 3_000_000) return [{ json: { error: 'That file is too large for one statement.' } }];\nlet st;\ntry { st = parseStatement(text, { accountId: ACCOUNT_ID }); }\ncatch (e) { return [{ json: { error: e.message } }]; }\nif (st.end > pt) return [{ json: { error: `That file has transactions dated after today (${st.end}). Check the export.` } }];\nconst mask = String(b.mask || '').replace(/\\D/g, '').slice(-4);\nreturn [{ json: {\n  start: st.start, end: st.end, format: st.format, count: st.count, spend: st.spend, credits: st.credits,\n  closing_from_file: st.closing_balance,\n  statement_balance: num(b.statement_balance), minimum_payment: num(b.minimum_payment),\n  next_due_date: isoDate(b.next_due_date), mask: mask.length === 4 ? mask : null,\n  filename: String(b.filename || '').slice(0, 120),\n  txns: st.transactions,\n} }];"
+   },
+   "id": "8efdb0db-c801-4356-aee0-c0f4e8b3f3ef",
+   "name": "Parse Apple Statement",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    224,
+    9400
+   ]
+  },
+  {
+   "parameters": {
+    "conditions": {
+     "options": {
+      "caseSensitive": true,
+      "leftValue": "",
+      "typeValidation": "strict"
+     },
+     "conditions": [
+      {
+       "id": "f4b62da7-74f8-43c7-af21-365c6ba5af06",
+       "leftValue": "={{ !$json.error }}",
+       "rightValue": "",
+       "operator": {
+        "type": "boolean",
+        "operation": "true",
+        "singleValue": true
+       }
+      }
+     ],
+     "combinator": "and"
+    },
+    "options": {}
+   },
+   "id": "7cec3fc5-ba7e-442b-826d-5ddc3f64439f",
+   "name": "Apple Statement OK",
+   "type": "n8n-nodes-base.if",
+   "typeVersion": 2,
+   "position": [
+    448,
+    9400
+   ]
+  },
+  {
+   "parameters": {
+    "respondWith": "text",
+    "responseBody": "={{ JSON.stringify({ error: $('Parse Apple Statement').first().json.error }) }}",
+    "options": {
+     "responseHeaders": {
+      "entries": [
+       {
+        "name": "Content-Type",
+        "value": "application/json"
+       },
+       {
+        "name": "Cache-Control",
+        "value": "no-store"
+       }
+      ]
+     },
+     "responseCode": 400
+    }
+   },
+   "id": "1a7914c8-24dc-4a2e-8ede-5e59cb9995de",
+   "name": "Respond Apple Import Error",
+   "type": "n8n-nodes-base.respondToWebhook",
+   "typeVersion": 1.1,
+   "position": [
+    672,
+    9560
+   ]
+  },
+  {
+   "parameters": {
+    "collection": "card_accounts",
+    "options": {},
+    "query": "{ \"account_id\": \"apple-card\" }"
+   },
+   "id": "9e5bd679-f0d1-4650-a96b-58d7906d7cdd",
+   "name": "Find Apple Card",
+   "type": "n8n-nodes-base.mongoDb",
+   "typeVersion": 1.1,
+   "position": [
+    672,
+    9300
+   ],
+   "credentials": {
+    "mongoDb": {
+     "id": "bQykoZnn3rlWQR21",
+     "name": "Card Dashboard MongoDB"
+    }
+   },
+   "alwaysOutputData": true,
+   "executeOnce": true
+  },
+  {
+   "parameters": {
+    "operation": "delete",
+    "collection": "card_transactions",
+    "query": "={ \"account_id\": \"apple-card\", \"source\": \"apple_statement\", \"date\": { \"$gte\": {{ JSON.stringify($('Parse Apple Statement').first().json.start) }}, \"$lte\": {{ JSON.stringify($('Parse Apple Statement').first().json.end) }} } }"
+   },
+   "id": "5f1e03ad-8b92-477a-acb1-187283ebc24f",
+   "name": "Delete Apple Stmt Range",
+   "type": "n8n-nodes-base.mongoDb",
+   "typeVersion": 1.1,
+   "position": [
+    1120,
+    9300
+   ],
+   "credentials": {
+    "mongoDb": {
+     "id": "bQykoZnn3rlWQR21",
+     "name": "Card Dashboard MongoDB"
+    }
+   },
+   "executeOnce": true,
+   "alwaysOutputData": true
+  },
+  {
+   "parameters": {
+    "operation": "delete",
+    "collection": "card_transactions",
+    "query": "={ \"account_id\": \"apple-card\", \"source\": \"shortcut\", \"date\": { \"$lte\": {{ JSON.stringify($('Parse Apple Statement').first().json.end) }} } }"
+   },
+   "id": "6a1334b3-9053-4e2e-be92-133ed74dc3f6",
+   "name": "Delete Covered Shortcut Txns",
+   "type": "n8n-nodes-base.mongoDb",
+   "typeVersion": 1.1,
+   "position": [
+    1344,
+    9300
+   ],
+   "credentials": {
+    "mongoDb": {
+     "id": "bQykoZnn3rlWQR21",
+     "name": "Card Dashboard MongoDB"
+    }
+   },
+   "executeOnce": true,
+   "alwaysOutputData": true
+  },
+  {
+   "parameters": {
+    "jsCode": "const s = $('Parse Apple Statement').first().json;\nconst now = new Date().toISOString();\nreturn s.txns.map(t => ({ json: { source: 'apple_statement', apple_type: null, purchased_by: null, import_ref: null, ...t, imported_at: now } }));"
+   },
+   "id": "0c70a17e-5956-4753-bdee-48c59d033d63",
+   "name": "Expand Apple Txns",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    1568,
+    9300
+   ]
+  },
+  {
+   "parameters": {
+    "operation": "update",
+    "collection": "card_transactions",
+    "updateKey": "transaction_id",
+    "fields": "transaction_id,account_id,date,name,merchant_name,amount,pending,category,source,apple_type,purchased_by,import_ref,imported_at",
+    "upsert": true,
+    "options": {}
+   },
+   "id": "05e4c9a4-2e17-4a79-80f4-9b4b14f2786e",
+   "name": "Upsert Apple Txns",
+   "type": "n8n-nodes-base.mongoDb",
+   "typeVersion": 1.1,
+   "position": [
+    1792,
+    9300
+   ],
+   "credentials": {
+    "mongoDb": {
+     "id": "bQykoZnn3rlWQR21",
+     "name": "Card Dashboard MongoDB"
+    }
+   }
+  },
+  {
+   "parameters": {
+    "collection": "card_transactions",
+    "options": {},
+    "query": "={ \"account_id\": \"apple-card\", \"date\": { \"$gt\": {{ JSON.stringify($('Parse Apple Statement').first().json.end) }} } }"
+   },
+   "id": "aa8b5f0c-d1a3-4f82-93d3-a487595bf7c9",
+   "name": "Find Apple Txns After",
+   "type": "n8n-nodes-base.mongoDb",
+   "typeVersion": 1.1,
+   "position": [
+    2016,
+    9300
+   ],
+   "credentials": {
+    "mongoDb": {
+     "id": "bQykoZnn3rlWQR21",
+     "name": "Card Dashboard MongoDB"
+    }
+   },
+   "alwaysOutputData": true,
+   "executeOnce": true
+  },
+  {
+   "parameters": {
+    "jsCode": "const ITEM_ID = 'manual-apple-card', ACCOUNT_ID = 'apple-card';\nconst pt = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Los_Angeles', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());\nconst num = v => { if (v === '' || v == null) return null; const n = parseFloat(String(v).replace(/[$,\\s]/g, '')); return Number.isFinite(n) ? Math.round(n * 100) / 100 : null; };\nconst isoDate = v => /^\\d{4}-\\d{2}-\\d{2}$/.test(String(v || '')) ? String(v) : null;\n// Apple Card payments are due on the last day of the month after the statement month.\nconst dueAfter = end => { const [y, m] = end.split('-').map(Number); const d = new Date(Date.UTC(y, m + 1, 0)); return d.toISOString().slice(0, 10); };\nconst r2 = n => Math.round(n * 100) / 100;\n\nfunction cardBalance(card, after) {\n  const base = card.last_statement_balance ?? 0;\n  const delta = after.filter(t => t.account_id === ACCOUNT_ID && t.date > (card.last_statement_date || '0000-00-00'))\n    .reduce((s, t) => s + (+t.amount || 0), 0);\n  return r2(base + delta);\n}\n\nconst s = $('Parse Apple Statement').first().json;\nconst prev = $('Find Apple Card').first()?.json || {};\nconst had = !!prev.account_id;\nconst now = new Date().toISOString();\nconst newest = !prev.last_statement_date || s.end >= prev.last_statement_date;\nconst card = {\n  account_id: ACCOUNT_ID, item_id: ITEM_ID, name: prev.name || 'Apple Card', official_name: 'Apple Card',\n  mask: s.mask || prev.mask || null,\n  credit_limit: prev.credit_limit ?? null, available_credit: null,\n  last_statement_balance: prev.last_statement_balance ?? null, last_statement_date: prev.last_statement_date || null,\n  minimum_payment: prev.minimum_payment ?? null, next_due_date: prev.next_due_date || null,\n  last_payment_amount: prev.last_payment_amount ?? null, last_payment_date: prev.last_payment_date || null,\n  is_overdue: false, updated_at: now,\n};\nlet closing = s.statement_balance ?? s.closing_from_file;\nlet closingNote = closing != null ? (s.statement_balance != null ? 'entered' : 'file') : null;\n// Same statement imported again in the other format: keep the balance it already has.\nif (closing == null && prev.last_statement_date === s.end && prev.last_statement_balance != null) {\n  closing = prev.last_statement_balance; closingNote = 'kept';\n}\n// A CSV has no balance. If the previous statement is the month before, carry it forward with this month's activity.\nif (closing == null && prev.last_statement_balance != null && prev.last_statement_date) {\n  const prevEnd = prev.last_statement_date, dayBefore = new Date(Date.parse(s.start + 'T00:00:00Z') - 86400000).toISOString().slice(0, 10);\n  if (prevEnd === dayBefore) {\n    closing = r2(prev.last_statement_balance + s.txns.reduce((a, t) => a + t.amount, 0));\n    closingNote = 'carried';\n  }\n}\nif (newest) {\n  card.last_statement_date = s.end;\n  if (closing != null) card.last_statement_balance = closing;\n  card.next_due_date = s.next_due_date || dueAfter(s.end);\n  if (s.minimum_payment != null) card.minimum_payment = s.minimum_payment;\n  else if (prev.last_statement_date !== s.end) card.minimum_payment = null;   // a new statement's minimum isn't known yet\n  const pays = s.txns.filter(t => t.amount < 0 && t.category === 'LOAN_PAYMENTS').sort((a, b) => b.date.localeCompare(a.date));\n  if (pays[0] && (!prev.last_payment_date || pays[0].date >= prev.last_payment_date)) {\n    card.last_payment_amount = -pays[0].amount; card.last_payment_date = pays[0].date;\n  }\n}\nconst after = $('Find Apple Txns After').all().map(i => i.json).filter(t => t.transaction_id);\ncard.current_balance = card.last_statement_balance != null ? cardBalance(card, after) : (prev.current_balance ?? null);\nconst needsBalance = card.last_statement_balance == null || (newest && closing == null);\nreturn [{ json: { card, newest, needsBalance, closingNote, had,\n  summary: { start: s.start, end: s.end, format: s.format, count: s.count, spend: s.spend, credits: s.credits,\n             statement_balance: newest ? card.last_statement_balance : closing, current_balance: card.current_balance,\n             next_due_date: card.next_due_date, minimum_payment: card.minimum_payment } } }];"
+   },
+   "id": "b47f7865-5f91-4403-8592-adbf175ff11c",
+   "name": "Build Apple Card",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    2240,
+    9300
+   ],
+   "executeOnce": true
+  },
+  {
+   "parameters": {
+    "jsCode": "return [{ json: $json.card }];"
+   },
+   "id": "e801520f-fd7c-400b-a325-ba1c8f61686f",
+   "name": "Card Doc Fields",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    2464,
+    9300
+   ]
+  },
+  {
+   "parameters": {
+    "operation": "update",
+    "collection": "card_accounts",
+    "updateKey": "account_id",
+    "fields": "account_id,item_id,name,official_name,mask,current_balance,available_credit,credit_limit,last_statement_balance,last_statement_date,minimum_payment,next_due_date,last_payment_amount,last_payment_date,is_overdue,updated_at",
+    "upsert": true,
+    "options": {}
+   },
+   "id": "e3acf269-31a0-4fce-84c4-55fd34b578b0",
+   "name": "Upsert Apple Card",
+   "type": "n8n-nodes-base.mongoDb",
+   "typeVersion": 1.1,
+   "position": [
+    2688,
+    9300
+   ],
+   "credentials": {
+    "mongoDb": {
+     "id": "bQykoZnn3rlWQR21",
+     "name": "Card Dashboard MongoDB"
+    }
+   }
+  },
+  {
+   "parameters": {
+    "jsCode": "const now = new Date().toISOString();\nreturn [{ json: { item_id: 'manual-apple-card', institution_name: 'Apple Card', kind: 'cards', manual: true, institution_color: '#1d1d1f',\n  last_synced: now, last_attempt: now, error_code: null } }];"
+   },
+   "id": "87fff03f-9107-4563-bfe4-6a0f20124af8",
+   "name": "Apple Item Doc",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    2912,
+    9300
+   ]
+  },
+  {
+   "parameters": {
+    "operation": "update",
+    "collection": "plaid_items",
+    "updateKey": "item_id",
+    "fields": "item_id,institution_name,kind,manual,institution_color,last_synced,last_attempt,error_code",
+    "upsert": true,
+    "options": {}
+   },
+   "id": "700a1173-a457-487c-85a5-cc92b02b387c",
+   "name": "Upsert Apple Item",
+   "type": "n8n-nodes-base.mongoDb",
+   "typeVersion": 1.1,
+   "position": [
+    3136,
+    9300
+   ],
+   "credentials": {
+    "mongoDb": {
+     "id": "bQykoZnn3rlWQR21",
+     "name": "Card Dashboard MongoDB"
+    }
+   }
+  },
+  {
+   "parameters": {
+    "respondWith": "text",
+    "responseBody": "={{ JSON.stringify({ ok: true, needs_balance: $('Build Apple Card').first().json.needsBalance, closing_source: $('Build Apple Card').first().json.closingNote, newest: $('Build Apple Card').first().json.newest, account_id: 'apple-card', ...$('Build Apple Card').first().json.summary }) }}",
+    "options": {
+     "responseHeaders": {
+      "entries": [
+       {
+        "name": "Content-Type",
+        "value": "application/json"
+       },
+       {
+        "name": "Cache-Control",
+        "value": "no-store"
+       }
+      ]
+     }
+    }
+   },
+   "id": "4143bd17-9edc-4a21-b76e-07b37cf72a9c",
+   "name": "Respond Apple Import",
+   "type": "n8n-nodes-base.respondToWebhook",
+   "typeVersion": 1.1,
+   "position": [
+    3360,
+    9300
+   ]
+  },
+  {
+   "parameters": {
+    "httpMethod": "POST",
+    "path": "cards-api/apple/settings",
+    "responseMode": "responseNode",
+    "options": {
+     "allowedOrigins": "https://money.dionshields.com"
+    },
+    "authentication": "jwtAuth"
+   },
+   "id": "b3ce537e-f983-4df8-a797-8d76d098227b",
+   "name": "POST /cards-api/apple/settings",
+   "type": "n8n-nodes-base.webhook",
+   "typeVersion": 2,
+   "position": [
+    0,
+    9900
+   ],
+   "credentials": {
+    "jwtAuth": {
+     "id": "0niaeZaeJcSulmOg",
+     "name": "Dashboard Session JWT"
+    }
+   },
+   "webhookId": "8d1e3d81-86f9-4653-a366-7e52ac5d09c5"
+  },
+  {
+   "parameters": {
+    "collection": "card_accounts",
+    "options": {},
+    "query": "{ \"account_id\": \"apple-card\" }"
+   },
+   "id": "a06d4677-b053-4028-afe9-966ec9e4ce79",
+   "name": "Find Apple Card For Settings",
+   "type": "n8n-nodes-base.mongoDb",
+   "typeVersion": 1.1,
+   "position": [
+    224,
+    9900
+   ],
+   "credentials": {
+    "mongoDb": {
+     "id": "bQykoZnn3rlWQR21",
+     "name": "Card Dashboard MongoDB"
+    }
+   },
+   "alwaysOutputData": true,
+   "executeOnce": true
+  },
+  {
+   "parameters": {
+    "collection": "card_transactions",
+    "options": {},
+    "query": "={ \"account_id\": \"apple-card\", \"date\": { \"$gt\": {{ JSON.stringify($('Find Apple Card For Settings').first().json.last_statement_date || '0000-00-00') }} } }"
+   },
+   "id": "4f40f9a6-493c-4eb2-9802-a04f9aed8cd7",
+   "name": "Find Apple Txns For Settings",
+   "type": "n8n-nodes-base.mongoDb",
+   "typeVersion": 1.1,
+   "position": [
+    448,
+    9900
+   ],
+   "credentials": {
+    "mongoDb": {
+     "id": "bQykoZnn3rlWQR21",
+     "name": "Card Dashboard MongoDB"
+    }
+   },
+   "alwaysOutputData": true,
+   "executeOnce": true
+  },
+  {
+   "parameters": {
+    "jsCode": "const ITEM_ID = 'manual-apple-card', ACCOUNT_ID = 'apple-card';\nconst pt = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Los_Angeles', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());\nconst num = v => { if (v === '' || v == null) return null; const n = parseFloat(String(v).replace(/[$,\\s]/g, '')); return Number.isFinite(n) ? Math.round(n * 100) / 100 : null; };\nconst isoDate = v => /^\\d{4}-\\d{2}-\\d{2}$/.test(String(v || '')) ? String(v) : null;\n// Apple Card payments are due on the last day of the month after the statement month.\nconst dueAfter = end => { const [y, m] = end.split('-').map(Number); const d = new Date(Date.UTC(y, m + 1, 0)); return d.toISOString().slice(0, 10); };\nconst r2 = n => Math.round(n * 100) / 100;\n\nfunction cardBalance(card, after) {\n  const base = card.last_statement_balance ?? 0;\n  const delta = after.filter(t => t.account_id === ACCOUNT_ID && t.date > (card.last_statement_date || '0000-00-00'))\n    .reduce((s, t) => s + (+t.amount || 0), 0);\n  return r2(base + delta);\n}\n\nconst b = $('POST /cards-api/apple/settings').first().json.body || {};\nconst card = { ...($('Find Apple Card For Settings').first()?.json || {}) };\nif (!card.account_id) return [{ json: { error: 'Import an Apple Card statement first.' } }];\ndelete card._id;\nconst has = k => Object.prototype.hasOwnProperty.call(b, k);\nif (has('mask')) { const m = String(b.mask || '').replace(/\\D/g, '').slice(-4); card.mask = m.length === 4 ? m : null; }\nif (has('minimum_payment')) card.minimum_payment = num(b.minimum_payment);\nif (has('next_due_date')) card.next_due_date = isoDate(b.next_due_date) || card.next_due_date;\nif (has('statement_balance')) { const v = num(b.statement_balance); if (v != null) card.last_statement_balance = v; }\nconst after = $('Find Apple Txns For Settings').all().map(i => i.json).filter(t => t.transaction_id);\nif (card.last_statement_balance != null) card.current_balance = cardBalance(card, after);\ncard.updated_at = new Date().toISOString();\nlet token = null;\nif (has('shortcut_token')) {\n  token = String(b.shortcut_token || '');\n  if (token && !/^[A-Za-z0-9_-]{32,128}$/.test(token)) return [{ json: { error: 'Bad token.' } }];\n}\nreturn [{ json: { card, token, set_token: has('shortcut_token') } }];"
+   },
+   "id": "860c42e6-c860-42db-acd3-f9e7780fd7db",
+   "name": "Apply Apple Settings",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    672,
+    9900
+   ],
+   "executeOnce": true
+  },
+  {
+   "parameters": {
+    "conditions": {
+     "options": {
+      "caseSensitive": true,
+      "leftValue": "",
+      "typeValidation": "strict"
+     },
+     "conditions": [
+      {
+       "id": "b11cae08-19d4-4fa3-9812-326fe38e1e09",
+       "leftValue": "={{ !$json.error }}",
+       "rightValue": "",
+       "operator": {
+        "type": "boolean",
+        "operation": "true",
+        "singleValue": true
+       }
+      }
+     ],
+     "combinator": "and"
+    },
+    "options": {}
+   },
+   "id": "367034e7-457f-47b2-94b7-b0d999d38263",
+   "name": "Apple Settings OK",
+   "type": "n8n-nodes-base.if",
+   "typeVersion": 2,
+   "position": [
+    896,
+    9900
+   ]
+  },
+  {
+   "parameters": {
+    "respondWith": "text",
+    "responseBody": "={{ JSON.stringify({ error: $('Apply Apple Settings').first().json.error }) }}",
+    "options": {
+     "responseHeaders": {
+      "entries": [
+       {
+        "name": "Content-Type",
+        "value": "application/json"
+       },
+       {
+        "name": "Cache-Control",
+        "value": "no-store"
+       }
+      ]
+     },
+     "responseCode": 400
+    }
+   },
+   "id": "d279bd00-4b51-4fc1-a831-480256020e04",
+   "name": "Respond Apple Settings Error",
+   "type": "n8n-nodes-base.respondToWebhook",
+   "typeVersion": 1.1,
+   "position": [
+    1120,
+    10060
+   ]
+  },
+  {
+   "parameters": {
+    "jsCode": "return [{ json: $json.card }];"
+   },
+   "id": "c02b8e89-3e91-451b-91f8-7fb677cbf10b",
+   "name": "Settings Card Fields",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    1120,
+    9800
+   ]
+  },
+  {
+   "parameters": {
+    "operation": "update",
+    "collection": "card_accounts",
+    "updateKey": "account_id",
+    "fields": "account_id,item_id,name,official_name,mask,current_balance,available_credit,credit_limit,last_statement_balance,last_statement_date,minimum_payment,next_due_date,last_payment_amount,last_payment_date,is_overdue,updated_at",
+    "upsert": true,
+    "options": {}
+   },
+   "id": "e7ff0d95-c60f-4641-87b4-21214fef10ef",
+   "name": "Save Apple Card Settings",
+   "type": "n8n-nodes-base.mongoDb",
+   "typeVersion": 1.1,
+   "position": [
+    1344,
+    9800
+   ],
+   "credentials": {
+    "mongoDb": {
+     "id": "bQykoZnn3rlWQR21",
+     "name": "Card Dashboard MongoDB"
+    }
+   }
+  },
+  {
+   "parameters": {
+    "jsCode": "const s = $('Apply Apple Settings').first().json;\nreturn [{ json: s.set_token ? { item_id: 'manual-apple-card', shortcut_token: s.token || null } : { item_id: 'manual-apple-card', skip: true } }];"
+   },
+   "id": "8857aca4-3d55-4657-9463-0640b033c594",
+   "name": "Token Doc",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    1568,
+    9800
+   ]
+  },
+  {
+   "parameters": {
+    "operation": "update",
+    "collection": "plaid_items",
+    "updateKey": "item_id",
+    "fields": "item_id,shortcut_token",
+    "upsert": true,
+    "options": {}
+   },
+   "id": "cf441f24-d1b7-4e56-bbc7-bf450a58cd8b",
+   "name": "Save Apple Token",
+   "type": "n8n-nodes-base.mongoDb",
+   "typeVersion": 1.1,
+   "position": [
+    1792,
+    9800
+   ],
+   "credentials": {
+    "mongoDb": {
+     "id": "bQykoZnn3rlWQR21",
+     "name": "Card Dashboard MongoDB"
+    }
+   }
+  },
+  {
+   "parameters": {
+    "respondWith": "text",
+    "responseBody": "={{ JSON.stringify({ ok: true, current_balance: $('Apply Apple Settings').first().json.card.current_balance, shortcut: !!$('Apply Apple Settings').first().json.token || undefined }) }}",
+    "options": {
+     "responseHeaders": {
+      "entries": [
+       {
+        "name": "Content-Type",
+        "value": "application/json"
+       },
+       {
+        "name": "Cache-Control",
+        "value": "no-store"
+       }
+      ]
+     }
+    }
+   },
+   "id": "18828e22-d44a-43b3-9b15-f42c796fe060",
+   "name": "Respond Apple Settings",
+   "type": "n8n-nodes-base.respondToWebhook",
+   "typeVersion": 1.1,
+   "position": [
+    2016,
+    9800
+   ]
+  },
+  {
+   "parameters": {
+    "conditions": {
+     "options": {
+      "caseSensitive": true,
+      "leftValue": "",
+      "typeValidation": "loose"
+     },
+     "conditions": [
+      {
+       "id": "2223161c-e61a-4b7b-bdc9-741cabf9f585",
+       "leftValue": "={{ !$json.skip }}",
+       "rightValue": "",
+       "operator": {
+        "type": "boolean",
+        "operation": "true",
+        "singleValue": true
+       }
+      }
+     ],
+     "combinator": "and"
+    },
+    "options": {}
+   },
+   "id": "8f89087c-6017-4727-828a-9aa4476dde44",
+   "name": "Set Token?",
+   "type": "n8n-nodes-base.if",
+   "typeVersion": 2,
+   "position": [
+    1680,
+    9800
+   ]
+  },
+  {
+   "parameters": {
+    "httpMethod": "POST",
+    "path": "apple-card/txn",
+    "responseMode": "responseNode",
+    "options": {}
+   },
+   "id": "0b737398-8ce6-429f-a49c-958b146e96b3",
+   "name": "POST /apple-card/txn",
+   "type": "n8n-nodes-base.webhook",
+   "typeVersion": 2,
+   "position": [
+    0,
+    10400
+   ],
+   "webhookId": "13320d2e-2334-4a92-b31b-299bfbb7d237"
+  },
+  {
+   "parameters": {
+    "collection": "plaid_items",
+    "options": {},
+    "query": "{ \"item_id\": \"manual-apple-card\" }"
+   },
+   "id": "44d3d8d1-a977-4434-9219-e8cb72f71a8a",
+   "name": "Find Apple Item For Shortcut",
+   "type": "n8n-nodes-base.mongoDb",
+   "typeVersion": 1.1,
+   "position": [
+    224,
+    10400
+   ],
+   "credentials": {
+    "mongoDb": {
+     "id": "bQykoZnn3rlWQR21",
+     "name": "Card Dashboard MongoDB"
+    }
+   },
+   "alwaysOutputData": true,
+   "executeOnce": true
+  },
+  {
+   "parameters": {
+    "collection": "card_accounts",
+    "options": {},
+    "query": "{ \"account_id\": \"apple-card\" }"
+   },
+   "id": "286ca4d2-47ab-4e0c-bd84-01214f3e6e72",
+   "name": "Find Apple Card For Shortcut",
+   "type": "n8n-nodes-base.mongoDb",
+   "typeVersion": 1.1,
+   "position": [
+    448,
+    10400
+   ],
+   "credentials": {
+    "mongoDb": {
+     "id": "bQykoZnn3rlWQR21",
+     "name": "Card Dashboard MongoDB"
+    }
+   },
+   "alwaysOutputData": true,
+   "executeOnce": true
+  },
+  {
+   "parameters": {
+    "jsCode": "const ITEM_ID = 'manual-apple-card', ACCOUNT_ID = 'apple-card';\nconst pt = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Los_Angeles', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());\nconst num = v => { if (v === '' || v == null) return null; const n = parseFloat(String(v).replace(/[$,\\s]/g, '')); return Number.isFinite(n) ? Math.round(n * 100) / 100 : null; };\nconst isoDate = v => /^\\d{4}-\\d{2}-\\d{2}$/.test(String(v || '')) ? String(v) : null;\n// Apple Card payments are due on the last day of the month after the statement month.\nconst dueAfter = end => { const [y, m] = end.split('-').map(Number); const d = new Date(Date.UTC(y, m + 1, 0)); return d.toISOString().slice(0, 10); };\nconst r2 = n => Math.round(n * 100) / 100;\n\nconst req = $('POST /apple-card/txn').first().json;\nconst item = $('Find Apple Item For Shortcut').first()?.json || {};\nconst card = $('Find Apple Card For Shortcut').first()?.json || {};\nconst sent = String((req.headers || {})['x-apple-token'] || '');\nconst want = String(item.shortcut_token || '');\n// Constant-time-ish compare; tokens are 43+ random characters set from the dashboard.\nlet diff = sent.length ^ want.length;\nfor (let i = 0; i < Math.min(sent.length, want.length); i++) diff |= sent.charCodeAt(i) ^ want.charCodeAt(i);\nif (!want || diff) return [{ json: { error: 'unauthorized', status: 401 } }];\nif (!card.account_id) return [{ json: { error: 'Import an Apple Card statement first.', status: 409 } }];\nconst b = req.body || {};\nconst amount = num(b.amount);\nif (amount == null || amount === 0 || Math.abs(amount) > 100000) return [{ json: { error: 'amount is required', status: 400 } }];\nconst merchant = String(b.merchant || b.name || 'Apple Card purchase').replace(/\\s+/g, ' ').trim().slice(0, 120);\nconst at = new Date();\nconst date = isoDate(b.date) || pt;\n// One id per tap: merchant, amount and the minute it arrived. A retried request in the same minute updates instead of duplicating.\nconst key = `${merchant}|${amount}|${at.toISOString().slice(0, 16)}`;\nlet h = 0x811c9dc5; for (let i = 0; i < key.length; i++) h = Math.imul(h ^ key.charCodeAt(i), 0x01000193) >>> 0;\nreturn [{ json: {\n  txn: { transaction_id: `apple-sc-${h.toString(16)}-${at.getTime().toString(36)}`.slice(0, 60), account_id: ACCOUNT_ID, date, amount,\n         name: merchant, merchant_name: amount > 0 ? merchant : null, pending: true, category: null, source: 'shortcut',\n         apple_type: null, purchased_by: null, import_ref: null },\n  balance: card.current_balance != null ? r2(card.current_balance + amount) : null,\n} }];"
+   },
+   "id": "4924c761-1dee-4995-ac71-1ca1b1ef9a4a",
+   "name": "Check Shortcut Txn",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    672,
+    10400
+   ]
+  },
+  {
+   "parameters": {
+    "conditions": {
+     "options": {
+      "caseSensitive": true,
+      "leftValue": "",
+      "typeValidation": "strict"
+     },
+     "conditions": [
+      {
+       "id": "38939a9e-6532-4ead-bdf3-42defdb70f09",
+       "leftValue": "={{ !$json.error }}",
+       "rightValue": "",
+       "operator": {
+        "type": "boolean",
+        "operation": "true",
+        "singleValue": true
+       }
+      }
+     ],
+     "combinator": "and"
+    },
+    "options": {}
+   },
+   "id": "6558e6e4-537b-43d8-acf0-05c84997f71a",
+   "name": "Shortcut Txn OK",
+   "type": "n8n-nodes-base.if",
+   "typeVersion": 2,
+   "position": [
+    896,
+    10400
+   ]
+  },
+  {
+   "parameters": {
+    "respondWith": "text",
+    "responseBody": "={{ JSON.stringify({ error: $('Check Shortcut Txn').first().json.error }) }}",
+    "options": {
+     "responseHeaders": {
+      "entries": [
+       {
+        "name": "Content-Type",
+        "value": "application/json"
+       },
+       {
+        "name": "Cache-Control",
+        "value": "no-store"
+       }
+      ]
+     },
+     "responseCode": "={{ $('Check Shortcut Txn').first().json.status }}"
+    }
+   },
+   "id": "88237546-1575-44d7-b791-58a72feca7e7",
+   "name": "Respond Shortcut Error",
+   "type": "n8n-nodes-base.respondToWebhook",
+   "typeVersion": 1.1,
+   "position": [
+    1120,
+    10560
+   ]
+  },
+  {
+   "parameters": {
+    "jsCode": "return [{ json: $json.txn }];"
+   },
+   "id": "129e3add-aa2a-4a04-a17a-577bfc7fb659",
+   "name": "Shortcut Txn Doc",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    1120,
+    10300
+   ]
+  },
+  {
+   "parameters": {
+    "operation": "update",
+    "collection": "card_transactions",
+    "updateKey": "transaction_id",
+    "fields": "transaction_id,account_id,date,name,merchant_name,amount,pending,category,source,apple_type,purchased_by,import_ref",
+    "upsert": true,
+    "options": {}
+   },
+   "id": "084bc355-971c-42be-a352-0fe489cdde8c",
+   "name": "Upsert Shortcut Txn",
+   "type": "n8n-nodes-base.mongoDb",
+   "typeVersion": 1.1,
+   "position": [
+    1344,
+    10300
+   ],
+   "credentials": {
+    "mongoDb": {
+     "id": "bQykoZnn3rlWQR21",
+     "name": "Card Dashboard MongoDB"
+    }
+   }
+  },
+  {
+   "parameters": {
+    "jsCode": "const c = $('Check Shortcut Txn').first().json;\nreturn [{ json: { account_id: 'apple-card', current_balance: c.balance, updated_at: new Date().toISOString() } }];"
+   },
+   "id": "3b6fbdff-202b-411e-b32a-f28a2977963f",
+   "name": "Shortcut Balance Doc",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    1568,
+    10300
+   ]
+  },
+  {
+   "parameters": {
+    "operation": "update",
+    "collection": "card_accounts",
+    "updateKey": "account_id",
+    "fields": "account_id,current_balance,updated_at",
+    "upsert": true,
+    "options": {}
+   },
+   "id": "6d467226-598f-4daa-b5a1-ff4927cd8a95",
+   "name": "Save Shortcut Balance",
+   "type": "n8n-nodes-base.mongoDb",
+   "typeVersion": 1.1,
+   "position": [
+    1792,
+    10300
+   ],
+   "credentials": {
+    "mongoDb": {
+     "id": "bQykoZnn3rlWQR21",
+     "name": "Card Dashboard MongoDB"
+    }
+   }
+  },
+  {
+   "parameters": {
+    "respondWith": "text",
+    "responseBody": "={{ JSON.stringify({ ok: true, balance: $('Check Shortcut Txn').first().json.balance }) }}",
+    "options": {
+     "responseHeaders": {
+      "entries": [
+       {
+        "name": "Content-Type",
+        "value": "application/json"
+       },
+       {
+        "name": "Cache-Control",
+        "value": "no-store"
+       }
+      ]
+     }
+    }
+   },
+   "id": "e079eda5-6213-406f-afc6-d47a49c6bf9c",
+   "name": "Respond Shortcut",
+   "type": "n8n-nodes-base.respondToWebhook",
+   "typeVersion": 1.1,
+   "position": [
+    2016,
+    10300
+   ]
+  }
+ ],
+ "connections": {
+  "POST /cards-api/apple/import": {
+   "main": [
+    [
+     {
+      "node": "Parse Apple Statement",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Parse Apple Statement": {
+   "main": [
+    [
+     {
+      "node": "Apple Statement OK",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Apple Statement OK": {
+   "main": [
+    [
+     {
+      "node": "Find Apple Card",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "Respond Apple Import Error",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Find Apple Card": {
+   "main": [
+    [
+     {
+      "node": "Delete Apple Stmt Range",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Delete Apple Stmt Range": {
+   "main": [
+    [
+     {
+      "node": "Delete Covered Shortcut Txns",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Delete Covered Shortcut Txns": {
+   "main": [
+    [
+     {
+      "node": "Expand Apple Txns",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Expand Apple Txns": {
+   "main": [
+    [
+     {
+      "node": "Upsert Apple Txns",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Upsert Apple Txns": {
+   "main": [
+    [
+     {
+      "node": "Find Apple Txns After",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Find Apple Txns After": {
+   "main": [
+    [
+     {
+      "node": "Build Apple Card",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Build Apple Card": {
+   "main": [
+    [
+     {
+      "node": "Card Doc Fields",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Card Doc Fields": {
+   "main": [
+    [
+     {
+      "node": "Upsert Apple Card",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Upsert Apple Card": {
+   "main": [
+    [
+     {
+      "node": "Apple Item Doc",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Apple Item Doc": {
+   "main": [
+    [
+     {
+      "node": "Upsert Apple Item",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Upsert Apple Item": {
+   "main": [
+    [
+     {
+      "node": "Respond Apple Import",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "POST /cards-api/apple/settings": {
+   "main": [
+    [
+     {
+      "node": "Find Apple Card For Settings",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Find Apple Card For Settings": {
+   "main": [
+    [
+     {
+      "node": "Find Apple Txns For Settings",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Find Apple Txns For Settings": {
+   "main": [
+    [
+     {
+      "node": "Apply Apple Settings",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Apply Apple Settings": {
+   "main": [
+    [
+     {
+      "node": "Apple Settings OK",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Apple Settings OK": {
+   "main": [
+    [
+     {
+      "node": "Settings Card Fields",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "Respond Apple Settings Error",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Settings Card Fields": {
+   "main": [
+    [
+     {
+      "node": "Save Apple Card Settings",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Save Apple Card Settings": {
+   "main": [
+    [
+     {
+      "node": "Token Doc",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Token Doc": {
+   "main": [
+    [
+     {
+      "node": "Set Token?",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Save Apple Token": {
+   "main": [
+    [
+     {
+      "node": "Respond Apple Settings",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Set Token?": {
+   "main": [
+    [
+     {
+      "node": "Save Apple Token",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "Respond Apple Settings",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "POST /apple-card/txn": {
+   "main": [
+    [
+     {
+      "node": "Find Apple Item For Shortcut",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Find Apple Item For Shortcut": {
+   "main": [
+    [
+     {
+      "node": "Find Apple Card For Shortcut",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Find Apple Card For Shortcut": {
+   "main": [
+    [
+     {
+      "node": "Check Shortcut Txn",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Check Shortcut Txn": {
+   "main": [
+    [
+     {
+      "node": "Shortcut Txn OK",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Shortcut Txn OK": {
+   "main": [
+    [
+     {
+      "node": "Shortcut Txn Doc",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "Respond Shortcut Error",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Shortcut Txn Doc": {
+   "main": [
+    [
+     {
+      "node": "Upsert Shortcut Txn",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Upsert Shortcut Txn": {
+   "main": [
+    [
+     {
+      "node": "Shortcut Balance Doc",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Shortcut Balance Doc": {
+   "main": [
+    [
+     {
+      "node": "Save Shortcut Balance",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Save Shortcut Balance": {
+   "main": [
+    [
+     {
+      "node": "Respond Shortcut",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  }
+ },
+ "patches": {
+  "Get Plaid Items": {
+   "query": "{ \"manual\": { \"$ne\": true } }"
+  },
+  "Load Items": {
+   "options": {
+    "projection": "{ \"_id\": 0, \"item_id\": 1, \"institution_name\": 1, \"kind\": 1, \"manual\": 1, \"last_attempt\": 1, \"last_synced\": 1, \"error_code\": 1, \"institution_color\": 1, \"institution_logo\": 1 }"
+   }
+  }
+ },
+ "code_patches": [
+  {
+   "node": "Check Plaid Remove",
+   "find": "const r = $json || {};",
+   "replace": "const r = $json || {};\nif (item.manual) return [{ json: { item_id: item.item_id, institution_name: item.institution_name || '', plaid: 'manual' } }];"
+  }
+ ]
+}

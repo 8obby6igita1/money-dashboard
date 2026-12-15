@@ -78,6 +78,19 @@ project (adds `BLOB_READ_WRITE_TOKEN`), then redeploy. Until then the function a
 - **Checkout extension** (`extension/`, load unpacked in Chrome): on cart and checkout pages it shows the best card,
   matching card-linked offers and saved portal rates (Benefits → Offers & bonuses → Shopping portals). It picks up the
   dashboard session when you visit money.dionshields.com and calls `/webhook/money-ai/best`. Not served by the site.
+- **Apple Card** (`apple.js`, backend `n8n/build_apple_nodes.py`, parser `n8n/statement-parser.js`): Plaid can't reach
+  Apple Card, so it lives under a manual connection (`plaid_items` item `manual-apple-card`, `manual: true`; the Plaid
+  sync skips it). Data comes from two places:
+  - *Statement import* (Cards → "+ Apple Card", or the card page / Connections row → Import statement): OFX/QFX or CSV
+    from Wallet or card.apple.com. Importing a month replaces that month's statement transactions, so re-imports and
+    OFX-then-CSV don't duplicate. OFX carries the statement balance; for a CSV it's carried forward from the previous
+    month or entered by hand. Due date defaults to the last day of the next month; the minimum isn't in the export.
+  - *iPhone Shortcut* (Apple Card settings → Set up Shortcut): a Wallet "Transaction" automation POSTs each Apple Pay
+    tap to `/webhook/apple-card/txn` with an `X-Apple-Token` header. These are pending (`source: shortcut`) until a
+    statement covering their date is imported, which deletes them.
+  - Current balance = statement balance + every transaction dated after the statement closed.
+  - Endpoints: `POST cards-api/apple/import`, `POST cards-api/apple/settings` (session JWT), `POST apple-card/txn` (token).
+  - Test the parser: `node n8n/test_statement_parser.mjs <file.ofx|file.csv>`.
 - **Privacy mode** (eye button, or `H`) blurs every amount; the choice is remembered per browser.
 
 ## Keyboard shortcuts
