@@ -59,6 +59,11 @@
       "source": "/api/_lib/:path*",
       "destination": "/",
       "permanent": false
+    },
+    {
+      "source": "/n8n/:path*",
+      "destination": "/",
+      "permanent": false
     }
   ]
 }
