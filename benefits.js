@@ -801,8 +801,7 @@
 
   // ---------- styles ----------
   const CSS = `
-  #v-benefits{--bn-accent:#6b4eff;--bn-soft:#f2efff;--bn-soft2:#e7e1ff;--bn-r:16px}
-  @media (prefers-color-scheme:dark){#v-benefits{--bn-accent:#a594ff;--bn-soft:#211d33;--bn-soft2:#2c2645}}
+  #v-benefits,.bn-dlg{--bn-accent:var(--accent);--bn-soft:color-mix(in srgb,var(--accent) 6%,var(--panel));--bn-soft2:color-mix(in srgb,var(--accent) 15%,var(--panel));--bn-r:16px}
   #v-benefits .bn-sub{color:var(--muted);font-size:12.5px;font-weight:400}
   #v-benefits .bn-pad{padding:12px 16px}
   #v-benefits .bn-center{text-align:center}
@@ -835,7 +834,7 @@
   #v-benefits .bn-stack-i .art.big{width:216px}
   #v-benefits .bn-meter{margin-top:4px}
   #v-benefits .bn-meter-track{position:relative;height:10px;border-radius:999px;background:var(--bn-soft2)}
-  #v-benefits .bn-meter-track .fill{position:absolute;inset:0 auto 0 0;border-radius:inherit;background:var(--bn-accent);max-width:100%}
+  #v-benefits .bn-meter-track .fill{position:absolute;inset:0 auto 0 0;border-radius:inherit;background:var(--good);max-width:100%}
   #v-benefits .bn-meter-track .tick{position:absolute;top:-4px;width:18px;height:18px;margin-left:-9px;border-radius:50%;background:var(--panel);border:3px solid var(--bn-accent);box-sizing:border-box}
   #v-benefits .bn-meter-legend{display:flex;justify-content:space-between;margin-top:8px;font-size:12px;color:var(--muted)}
   #v-benefits .bn-meter-legend span{display:flex;flex-direction:column} #v-benefits .bn-meter-legend strong{font-size:15px;color:var(--text);font-variant-numeric:tabular-nums}
@@ -843,7 +842,7 @@
   #v-benefits .bn-kv{display:flex;justify-content:space-between;align-items:center;background:var(--bn-soft);border-radius:10px;padding:9px 14px;font-size:14px}
   #v-benefits .bn-callout{display:flex;gap:12px;align-items:flex-start;padding:12px 14px;border-radius:12px;background:var(--bn-soft);font-size:14px;line-height:1.4}
   #v-benefits .bn-callout>.bn-ic{width:28px;height:28px;padding:5px;border-radius:50%;background:var(--panel);color:var(--bn-accent);box-sizing:border-box}
-  #v-benefits .bn-callout.good>.bn-ic{color:var(--good)} #v-benefits .bn-callout.bad>.bn-ic{color:var(--bad)} #v-benefits .bn-callout.warn>.bn-ic{color:var(--warn)}
+  #v-benefits .bn-callout.good{background:color-mix(in srgb,var(--good) 9%,var(--panel))} #v-benefits .bn-callout.good>.bn-ic{color:var(--good)} #v-benefits .bn-callout.bad>.bn-ic{color:var(--bad)} #v-benefits .bn-callout.warn>.bn-ic{color:var(--warn)}
   #v-benefits .bn-stats{margin-bottom:14px}
   #v-benefits .bn-kpi.warn .value{color:var(--warn)} #v-benefits .bn-kpi.bad .value{color:var(--bad)} #v-benefits .bn-kpi.good .value{color:var(--good)}
   #v-benefits .bn-sec,#v-benefits .bn-panel{background:var(--panel);border:1px solid var(--line);border-radius:var(--bn-r);margin-bottom:14px;overflow:hidden}
@@ -928,8 +927,7 @@
   #v-benefits .bn-prot-i{display:flex;gap:12px;padding:12px;border-radius:12px;background:var(--bn-soft)}
   #v-benefits .bn-prot-i .bn-ic{width:22px;height:22px;margin-top:1px}
   #v-benefits .bn-prot-i .bn-name{font-size:13.5px;margin-bottom:2px}
-  .bn-dlg{display:flex;flex-direction:column;gap:12px;--bn-accent:#6b4eff;--bn-soft:#f2efff;--bn-soft2:#e7e1ff}
-  @media (prefers-color-scheme:dark){.bn-dlg{--bn-accent:#a594ff;--bn-soft:#211d33;--bn-soft2:#2c2645}}
+  .bn-dlg{display:flex;flex-direction:column;gap:12px}
   .bn-dlg h3{margin:0;font-size:18px} .bn-dlg h4{margin:6px 0 0;font-size:13px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}
   .bn-dlg .bn-sub{color:var(--muted);font-size:12.5px}
   .bn-dlg .bn-dlg-head{display:flex;gap:14px;align-items:center}
@@ -978,7 +976,6 @@
     #v-benefits .bn-prot{grid-template-columns:1fr} #v-benefits .bn-tiles{grid-template-columns:repeat(2,1fr)}
     .bn-dlg .bn-form.stacked{grid-template-columns:1fr}
   }
-  @media (prefers-color-scheme:dark){.bn-dlg .bn-redeem,.bn-dlg button.primary,#v-benefits .bn-form .primary,#v-benefits .bn-count{color:#15112a}}
   body.privacy #v-benefits .num,body.privacy .bn-dlg .num{filter:blur(7px)}`;
 
   function mount() {
