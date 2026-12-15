@@ -196,6 +196,55 @@
   const rateText = (c, r) => `${r}${isCash(c) ? '%' : 'x'}`;
   const CAT_LABEL = { grocery: 'Groceries', dining: 'Dining', costco: 'Costco', costcogas: 'Costco gas', amazon: 'Amazon', alaska: 'Alaska Airlines', united: 'United Airlines', airline: 'Other airlines', hotel: 'Hotels', carrental: 'Car rental', rideshare: 'Uber / Lyft', fooddelivery: 'Food delivery', streaming: 'Streaming', tickets: 'Event tickets', homeimprovement: 'Home improvement', department: 'Department stores', drugstore: 'Drugstores', utilities: 'Utilities & phone', gas: 'Gas', travel: 'Other travel', entertainment: 'Entertainment', transit: 'Transit', other: 'Everything else' };
 
+  // ---------- best card at a merchant (extension, Ask, Best card tab) ----------
+  const r2 = n => Math.round(n * 100) / 100;
+  // Turn a hostname like "www.homedepot.com" into a merchant word ("homedepot").
+  const merchantFromHost = host => String(host || '').toLowerCase().replace(/^www\d?\.|^m\.|^shop\.|^store\./, '').split('.').slice(0, -1).pop() || '';
+  function bestCard(catalog, cards, S, now, q) {
+    S = { enrolled: {}, used: {}, amounts: {}, dismissed: {}, relevant: {}, offers: [], bonuses: {}, portals: [], ...(S || {}) };
+    const classify = buildClassifier(catalog);
+    const names = [q.merchant, q.siteName, merchantFromHost(q.domain)].filter(Boolean).map(String);
+    const probe = names.join(' ');
+    let cat = q.category ? String(q.category).toLowerCase() : 'other';
+    if (!q.category) for (const n of names) { const c = classify({ merchant_name: n, name: n, category: null }); if (c !== 'other') { cat = c; break; } }
+    // domains run words together ("alaskaair", "homedepot"): retry with spaces dropped from both sides
+    if (!q.category && cat === 'other') {
+      const order = ['costcogas', 'grocery', 'costco', 'amazon', 'alaska', 'united', 'airline', 'hotel', 'carrental', 'fooddelivery', 'rideshare', 'streaming', 'tickets', 'homeimprovement', 'department', 'drugstore', 'utilities', 'gas'];
+      const compact = names.map(n => n.toLowerCase().replace(/[^a-z0-9]/g, ''));
+      outer: for (const k of order) {
+        const src = catalog.categories[k]; if (!src) continue;
+        for (const alt of src.split('|')) {
+          const w = alt.toLowerCase().replace(/\\[sb]\*?\+?|\\.|[^a-z0-9]/g, '');
+          if (w.length >= 4 && compact.some(c => c.includes(w) || (c.length >= 5 && w.includes(c)))) { cat = k; break outer; }
+        }
+      }
+    }
+    const date = ymd(now);
+    const ov = (catalog.routingOverrides || {})[cat];
+    const ovHit = ov && (!ov.re || !probe || new RegExp(ov.re, 'i').test(probe));
+    const ranked = cards.filter(c => c.role !== 'mirror').map(c => {
+      const r = rateFor(c, cat, date);
+      const cents = r.rate * (c.currency?.cpp ?? 1);
+      const notes = []; let bonus = 0, triggers = 0;
+      if (r.rotating) notes.push(`Rotating 5% this quarter (${r.rotating})`);
+      if (probe) for (const b of c.benefits) {
+        const rx = b.track && (b.track.spendRe || b.track.creditRe);
+        if (!rx || !new RegExp(rx, 'i').test(probe)) continue;
+        const e = evaluate(b, c, now.getFullYear(), now, S);
+        if (e.remaining > 0 && ['open', 'partial'].includes(e.status) && ownable(e) && !e.dismissed) { notes.push(`Triggers ${b.name}: ${money(e.remaining)} left this period`); bonus += 100; triggers++; }
+      }
+      // a household routing rule for the whole category beats a credit trigger; a merchant-specific rule only applies while its credit is open
+      if (ovHit && ov.card === c.key) { if (!ov.re) { notes.push(ov.why); bonus += 150; } else if (triggers) { notes.push(ov.why); bonus += 50; } }
+      if (c.role === 'business') notes.push('Business card');
+      return { key: c.key, card: c.name, mask: c.acct?.mask || '', role: c.role, rate: r.rate, earn: rateText(c, r.rate), unit: c.currency?.unit || '', cents: r2(cents), notes, score: cents + bonus };
+    }).sort((a, b) => b.score - a.score || (a.role === 'business') - (b.role === 'business'));
+    const match = s => { const t = String(s || '').toLowerCase().replace(/[^a-z0-9]/g, ''); return t.length > 2 && names.some(n => { const m = n.toLowerCase().replace(/[^a-z0-9]/g, ''); return m && (m.includes(t) || t.includes(m)); }); };
+    const offers = (S.offers || []).filter(o => match(o.merchant)).map(o => evalOffer(o, cards, now)).filter(x => x.status === 'saved' || x.status === 'spent')
+      .map(x => ({ merchant: x.o.merchant, card: x.card ? x.card.name : '', reward: x.reward, spend: +x.o.spend || 0, expires: x.o.expires, daysLeft: x.daysLeft, status: x.status }));
+    const portals = (S.portals || []).filter(p => match(p.store)).sort((a, b) => (parseFloat(b.rate) || 0) - (parseFloat(a.rate) || 0));
+    return { category: cat, categoryLabel: CAT_LABEL[cat] || cat, merchant: q.merchant || q.siteName || merchantFromHost(q.domain), ranked: ranked.map(({ score, ...x }) => x), offers, portals };
+  }
+
   // Annual fee date from the card's own transactions (drives anniversary-year credits).
   function prepCard(def, acct, tx) {
     const c = { ...def, acct, tx: (tx || []).filter(t => !t.pending || t.amount > 0) };
@@ -270,7 +319,7 @@
 
   const E = { money, pad, ymd, today, parse, addDays, daysBetween, re, reLit, text, isFeeOrInterest, isPayment, isPurchase, fmtDate, fmtFull, plural,
     periodFor, periodsInYear, periodValue, CADENCE_TEXT, measure, evaluate, relevantTo, ownable, evalOffer, evalBonus, prepCard, matchCards,
-    reminders, REMINDER_DEFAULTS, buildClassifier, rateFor, cpd, isCash, rateText, CAT_LABEL };
+    reminders, REMINDER_DEFAULTS, buildClassifier, rateFor, cpd, isCash, rateText, CAT_LABEL, bestCard, merchantFromHost };
   root.BenefitsEngine = E;
   if (typeof module !== 'undefined' && module.exports) module.exports = E;
 })(typeof window !== 'undefined' ? window : globalThis);

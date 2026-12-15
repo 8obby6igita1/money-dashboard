@@ -697,6 +697,7 @@
     </div>
     <div class="stats" id="rec-stats"></div>
     <div class="panel" id="rec-changes" style="margin-bottom:16px"></div>
+    <div class="panel" id="rec-bills" style="margin-bottom:16px;display:none"></div>
     <div class="panel" id="rec-panel"></div>
   </section>
 
@@ -2307,7 +2308,7 @@ const recOpen = new Set();
 async function loadRecurring() {
   skeleton('#rec-stats', 'stats');
   const [rec] = await Promise.all([cached(BASE + '/recurring'), fetchCards(), loadAccounts()]);
-  recData = rec;
+  recData = rec; window.recData = rec;
   setSynced();
   renderRecurring();
 }
@@ -2360,7 +2361,8 @@ function renderRecurring() {
       ${recOpen.has(r.key) ? `<tr class="rec-detail"><td colspan="6">
         <div class="spark" aria-hidden="true">${r.history.map((h, i) => `<span class="${i === r.history.length - 1 ? 'last' : ''}" style="height:${Math.max(6, h.amount / max * 100)}%" title="${fmtDate(h.date)}: ${money(h.amount)}"></span>`).join('')}</div>
         <div class="rec-sub num">${r.count} charges since ${fmtDate(r.first_date)} · last ${money(r.last_amount)} on ${fmtDate(r.last_date)}
-          ${r.accounts.length > 1 ? ` · moved between ${r.accounts.length} accounts` : ''}${a.href ? ` · <a href="${a.href}">Open account</a>` : ''}</div></td></tr>` : ''}`;
+          ${r.accounts.length > 1 ? ` · moved between ${r.accounts.length} accounts` : ''}${a.href ? ` · <a href="${a.href}">Open account</a>` : ''}</div>
+        ${window.Bills && window.Bills.eligible(r) && r.status === 'active' ? `<button class="ghost rec-neg" data-negotiate="${esc(r.key)}">✦ Lower this bill</button>` : ''}</td></tr>` : ''}`;
   };
   const head = '<thead><tr><th>Charge</th><th class="hide-sm">Paid from</th><th>Next</th><th class="amt">Amount</th><th class="amt hide-sm">Per month</th><th></th></tr></thead>';
   const section = (title, list) => list.length ? `<tr class="rec-section"><td colspan="6">${title}</td></tr>${list.map(row).join('')}` : '';
@@ -2373,8 +2375,11 @@ function renderRecurring() {
     <div class="foot">${hidden.length ? `${hidden.length} hidden <button data-rec-hidden style="padding:2px 10px;font-size:13px;margin-left:6px">${recShowHidden ? 'Hide list' : 'Show'}</button> · ` : ''}
       Select a row for its price history. × hides anything that isn't really a recurring charge.</div>`
     : `<div class="empty"><p><strong>No recurring charges found yet.</strong></p><p class="muted">They appear once a charge has repeated at a steady interval.</p></div>`;
+  window.Bills?.renderPanel();
 }
 $('#rec-panel').addEventListener('click', async e => {
+  const nb = e.target.closest('[data-negotiate]');
+  if (nb) { e.stopPropagation(); const r = recData.items.find(x => x.key === nb.dataset.negotiate); if (r && window.Bills) window.Bills.open(r); return; }
   const hb = e.target.closest('[data-hide]');
   if (hb) {
     e.stopPropagation();
@@ -2799,5 +2804,6 @@ route().then(() => cached(BASE + '/settings')).then(r => updateAlertsBtn(r.alert
   <script src="/benefits-engine.js" defer></script>
   <script src="/benefits.js" defer></script>
   <script src="/ask.js" defer></script>
+  <script src="/bills.js" defer></script>
 </body>
 </html>

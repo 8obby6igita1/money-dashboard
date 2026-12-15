@@ -7,6 +7,9 @@ POST /webhook/money-ai/ask  { messages: [{ role: 'user'|'assistant', content: st
   -> tool calls run in the "Handle Reply" Code node and loop back to Claude (max 6 rounds)
   -> { answer, tools }
 
+Also serves POST /money-ai/best (checkout extension: best card, offers and portal rates for a site) and
+POST /money-ai/negotiate (bill assistant: Claude researches prices with web search and returns a negotiation case).
+
 The tools use benefits-engine.js and benefits-catalog.json from money.dionshields.com (downloaded each run),
 the same files the Benefits tab uses. Nothing here can write: no Mongo updates, no Plaid calls.
 Rebuild and re-import after editing:  python3 n8n/build_money_ai.py
@@ -221,24 +224,8 @@ const tools = {
     return { as_of: pt, credits, annual_fee_cards: fees, welcome_bonuses: bonuses, offers };
   },
   best_card_for(q) {
-    const probe = q.merchant || '';
-    const cat = q.category ? String(q.category).toLowerCase() : classify({ merchant_name: probe, name: probe, category: null });
-    const ov = (catalog.routingOverrides || {})[cat];
-    const ovHit = ov && (!ov.re || !probe || new RegExp(ov.re, 'i').test(probe));
-    const ranked = cards.filter(c => c.role !== 'mirror').map(c => {
-      const r = BE.rateFor(c, cat, pt);
-      const cents = r.rate * (c.currency?.cpp ?? 1);
-      const notes = []; let bonus = 0, triggers = 0;
-      if (r.rotating) notes.push(`rotating 5% this quarter (${r.rotating})`);
-      if (probe) for (const b of c.benefits) {
-        const e = BE.evaluate(b, c, now.getFullYear(), now, S);
-        const rx = b.track && (b.track.spendRe || b.track.creditRe);
-        if (rx && e.remaining > 0 && ['open', 'partial'].includes(e.status) && BE.ownable(e) && new RegExp(rx, 'i').test(probe)) { notes.push(`triggers ${b.name}, ${r2(e.remaining)} dollars left this period`); bonus += 100; triggers++; }
-      }
-      if (ovHit && ov.card === c.key && (!ov.re || triggers)) { notes.push(ov.why); bonus += 50; }
-      return { card: c.name, role: c.role, earn: BE.rateText(c, r.rate) + ' ' + (c.currency?.unit || ''), cents_per_dollar: r2(cents), notes, score: cents + bonus };
-    }).sort((a, b) => b.score - a.score).slice(0, 5).map(({ score, ...x }) => x);
-    return { category: cat, category_label: BE.CAT_LABEL[cat] || cat, ranked };
+    const r = BE.bestCard(catalog, cards, S, now, { merchant: q.merchant, category: q.category });
+    return { category: r.category, category_label: r.categoryLabel, ranked: r.ranked.slice(0, 5).map(x => ({ card: x.card, role: x.role, earn: x.earn + ' ' + x.unit, cents_per_dollar: x.cents, notes: x.notes })), offers: r.offers, portals: r.portals };
   },
 };
 
@@ -286,6 +273,118 @@ node("Respond", "n8n-nodes-base.respondToWebhook", 1.1, {"respondWith": "json",
 chain("Ask", "Find Cards", "Find Bank Accounts", "Find Transactions", "Find State", "Start Chat", "Call Claude", "Handle Reply", "Done?")
 link("Done?", "Respond", 0)
 link("Done?", "Call Claude", 1)
+
+
+# ---------- checkout extension: POST /money-ai/best { domain, siteName, merchant? } ----------
+BEST = COMMON + r"""
+const q = $('Best Card').first().json.body || {};
+const [catalog, engineSrc] = await Promise.all([
+  this.helpers.httpRequest({ url: 'https://money.dionshields.com/benefits-catalog.json', json: true }),
+  this.helpers.httpRequest({ url: 'https://money.dionshields.com/benefits-engine.js', json: false }),
+]);
+const BE = new Function('globalThis', 'window', 'module', String(engineSrc) + '\nreturn globalThis.BenefitsEngine;')({}, undefined, undefined);
+const now = BE.parse(pt);
+const cardDocs = $('Best: Cards').all().map(i => i.json).filter(a => a.account_id);
+const byAcct = {};
+for (const i of $('Best: Transactions').all()) { const t = i.json; if (!t.transaction_id) continue;
+  (byAcct[t.account_id] = byAcct[t.account_id] || []).push({ date: String(t.date).slice(0, 10), amount: +t.amount, name: t.name || '', merchant_name: t.merchant_name || '', category: t.category || null, pending: !!t.pending }); }
+const stDoc = $('Best: State').first()?.json || {};
+const S = stDoc.state_json ? JSON.parse(stDoc.state_json) : {};
+const cards = BE.matchCards(catalog, cardDocs).map(({ def, acct }) => BE.prepCard(def, acct, byAcct[acct.account_id] || []));
+const r = BE.bestCard(catalog, cards, S, now, { domain: String(q.domain || '').slice(0, 200), siteName: String(q.siteName || '').slice(0, 120), merchant: q.merchant ? String(q.merchant).slice(0, 120) : undefined });
+return [{ json: { ...r, ranked: r.ranked.slice(0, 4), as_of: pt } }];
+"""
+node("Best Card", "n8n-nodes-base.webhook", 2,
+     {"httpMethod": "POST", "path": "money-ai/best", "authentication": "jwtAuth",
+      "responseMode": "responseNode", "options": {}},
+     (0, 400), JWT, webhookId=str(uuid.uuid4()))
+find("Best: Cards", "card_accounts", "{}", (220, 400))
+find("Best: Transactions", "card_transactions",
+     "={ \"date\": { \"$gte\": \"{{ $now.minus({ days: 400 }).toFormat('yyyy-MM-dd') }}\" } }", (440, 400), limit=30000)
+find("Best: State", "benefit_state", '{ "key": "default" }', (660, 400))
+node("Rank Cards", "n8n-nodes-base.code", 2, {"jsCode": BEST.strip()}, (880, 400), executeOnce=True)
+node("Respond Best", "n8n-nodes-base.respondToWebhook", 1.1, {"respondWith": "json", "responseBody": "={{ JSON.stringify($json) }}",
+     "options": {"responseHeaders": {"entries": [{"name": "Cache-Control", "value": "no-store"}]}}}, (1100, 400))
+chain("Best Card", "Best: Cards", "Best: Transactions", "Best: State", "Rank Cards", "Respond Best")
+
+# ---------- bill assistant: POST /money-ai/negotiate { bill: {...}, details: {...} } ----------
+CASE_REQ = COMMON + r"""
+const b = $('Negotiate').first().json.body || {};
+const bill = b.bill || {}, d = b.details || {};
+const clip = (v, n = 300) => String(v == null ? '' : v).slice(0, n);
+const facts = {
+  provider: clip(bill.merchant, 120), category: clip(bill.category, 60), current_amount: +bill.amount || null, billed: clip(bill.cadence, 40),
+  monthly_cost: +bill.monthly || null, recent_charges: (Array.isArray(bill.history) ? bill.history : []).slice(-8).map(h => ({ date: clip(h.date, 10), amount: +h.amount })),
+  price_change: bill.price_change ? { from: +bill.prev_amount, to: +bill.last_amount, on: clip(bill.changed_on, 10) } : null,
+  paying_since: clip(bill.first_date, 10),
+  zip: clip(d.zip, 10), plan: clip(d.plan, 500), customer_years: clip(d.years, 20), contract: clip(d.contract, 120), goal: clip(d.goal, 40) || 'lower', notes: clip(d.notes, 800),
+};
+const system = `You help one household lower a recurring bill. Today is ${pt}. Research current prices before answering: use web search to find (1) this provider's current new-customer and promotional pricing for the same or similar plan, (2) at least two competitors available at the ZIP code given (if no ZIP, say so and use national pricing), (3) the provider's known retention or loyalty offers and the best way to reach retention (chat, phone menu option, "cancel" flow). Prefer official provider pages and well-known sources; note when a price is a promo or needs autopay or a contract.
+Then reply with ONLY a JSON object, no prose before or after, in this shape:
+{"summary": "2-3 sentences: what they pay, what's realistic to get, and why",
+ "target_monthly": number or null, "walk_away_monthly": number or null, "estimated_yearly_savings": number or null,
+ "leverage": ["short facts that give them leverage"],
+ "competitor_offers": [{"provider": "", "offer": "", "monthly": number or null, "terms": "", "url": ""}],
+ "provider_promos": [{"offer": "", "monthly": number or null, "terms": "", "url": ""}],
+ "best_channel": "how to reach the people who can discount (e.g. say 'cancel service' in the phone menu, or chat)",
+ "script": ["step by step lines to say, in order, including what to ask for and what to say if they refuse"],
+ "opening_message": "a ready-to-paste first chat or email message, polite and firm, in first person, under 120 words",
+ "fallbacks": ["other ways to cut this bill if they won't budge, e.g. plan downgrade, switching, autopay discounts"],
+ "watch_out": ["fees, contract terms, price lock or equipment details to confirm before agreeing"],
+ "confidence": "high, medium or low, with a few words why"}
+Use real numbers only from what you found or what the user gave. Never invent account numbers or the user's personal details. No em dashes.`;
+const user = 'Here is the bill and what I know. Build my case.\n' + JSON.stringify(facts, null, 1);
+const tools = [{ type: 'web_search_20250305', name: 'web_search', max_uses: 6, user_location: { type: 'approximate', country: 'US', timezone: 'America/Los_Angeles' } }];
+return [{ json: { retried: false, req: { model: '__MODEL__', max_tokens: 3000, system, tools, messages: [{ role: 'user', content: user }] }, facts } }];
+""".replace("__MODEL__", MODEL)
+
+CASE_RESULT = r"""
+const resp = $input.first().json;
+const prev = $runIndex === 0 ? $('Build Case Request').first().json : $('Read Case').all(0, $runIndex - 1)[0].json;
+const errMsg = resp && resp.error ? (resp.error.message || JSON.stringify(resp.error)) : '';
+if (errMsg) {
+  // organizations without web search enabled: answer from Claude's own knowledge instead
+  if (!prev.retried && /web_search|tool/i.test(errMsg)) {
+    const req = { ...prev.req }; delete req.tools;
+    req.system += '\nWeb search is unavailable: answer from your own knowledge, mark every price as approximate and unverified, and set confidence to low.';
+    return [{ json: { done: false, retried: true, searched: false, req, facts: prev.facts } }];
+  }
+  throw new Error('Claude error: ' + errMsg.slice(0, 300));
+}
+const content = Array.isArray(resp.content) ? resp.content : [];
+const text = content.filter(c => c.type === 'text').map(c => c.text).join('');
+const sources = [];
+for (const c of content) for (const ci of (c.citations || [])) if (ci.url && !sources.some(s => s.url === ci.url)) sources.push({ url: ci.url, title: ci.title || ci.url });
+for (const c of content) if (c.type === 'web_search_tool_result' && Array.isArray(c.content)) for (const r of c.content) if (r.url && !sources.some(s => s.url === r.url)) sources.push({ url: r.url, title: r.title || r.url });
+const a = text.indexOf('{'), z = text.lastIndexOf('}');
+let caseData = null;
+try { caseData = JSON.parse(text.slice(a, z + 1)); } catch (e) { caseData = { summary: text.trim().slice(0, 3000), parse_error: true }; }
+return [{ json: { done: true, case: caseData, sources: sources.slice(0, 15), searched: !prev.retried, created: new Date().toISOString(), facts: prev.facts } }];
+"""
+node("Negotiate", "n8n-nodes-base.webhook", 2,
+     {"httpMethod": "POST", "path": "money-ai/negotiate", "authentication": "jwtAuth",
+      "responseMode": "responseNode", "options": {"allowedOrigins": ORIGINS}},
+     (0, 800), JWT, webhookId=str(uuid.uuid4()))
+node("Build Case Request", "n8n-nodes-base.code", 2, {"jsCode": CASE_REQ.strip()}, (220, 800), executeOnce=True)
+node("Research With Claude", "n8n-nodes-base.httpRequest", 4.2, {
+    "method": "POST", "url": "https://api.anthropic.com/v1/messages",
+    "authentication": "genericCredentialType", "genericAuthType": "httpHeaderAuth",
+    "sendHeaders": True, "specifyHeaders": "keypair",
+    "headerParameters": {"parameters": [{"name": "anthropic-version", "value": "2023-06-01"}]},
+    "sendBody": True, "contentType": "json", "specifyBody": "json",
+    "jsonBody": "={{ JSON.stringify($json.req) }}",
+    "options": {"timeout": 180000, "response": {"response": {"neverError": True}}}}, (440, 800), ANTHROPIC)
+node("Read Case", "n8n-nodes-base.code", 2, {"jsCode": CASE_RESULT.strip()}, (660, 800))
+node("Case Done?", "n8n-nodes-base.if", 2, {"conditions": {
+    "options": {"caseSensitive": True, "leftValue": "", "typeValidation": "loose"},
+    "conditions": [{"id": str(uuid.uuid4()), "leftValue": "={{ $json.done }}", "rightValue": "",
+                    "operator": {"type": "boolean", "operation": "true", "singleValue": True}}],
+    "combinator": "and"}, "options": {}}, (880, 800))
+node("Respond Case", "n8n-nodes-base.respondToWebhook", 1.1, {"respondWith": "json", "responseBody": "={{ JSON.stringify($json) }}",
+     "options": {"responseHeaders": {"entries": [{"name": "Cache-Control", "value": "no-store"}]}}}, (1100, 700))
+chain("Negotiate", "Build Case Request", "Research With Claude", "Read Case", "Case Done?")
+link("Case Done?", "Respond Case", 0)
+link("Case Done?", "Research With Claude", 1)
 
 wf = {"name": "Money AI (Ask)", "nodes": nodes, "connections": connections,
       "settings": {"executionOrder": "v1", "timezone": "America/Los_Angeles"}}

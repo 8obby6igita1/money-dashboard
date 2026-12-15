@@ -39,7 +39,7 @@
   const say = (msg, type) => (typeof window.toast === 'function' ? window.toast(msg, { type: type || 'info' }) : null);
 
   // ---------- state ----------
-  const EMPTY = () => ({ enrolled: {}, used: {}, amounts: {}, dismissed: {}, relevant: {}, offers: [], bonuses: {} });
+  const EMPTY = () => ({ enrolled: {}, used: {}, amounts: {}, dismissed: {}, relevant: {}, offers: [], bonuses: {}, portals: [], bills: {} });
   let state = EMPTY();
   try { state = { ...state, ...JSON.parse(localStorage.getItem(STATE_KEY) || '{}') }; } catch { /* private mode */ }
   let serverState = false;
@@ -413,7 +413,7 @@
         if (rx && rx.test(probe)) { notes.push(`Triggers ${e.b.name}: ${money(e.remaining)} left this period`); bonus += 100; triggers++; }
       }
       if (ovHit && ov.card === c.key) {
-        if (!ov.re || triggers) { notes.push(ov.why); bonus += 50; }
+        if (!ov.re) { notes.push(ov.why); bonus += 150; } else if (triggers) { notes.push(ov.why); bonus += 50; }
         else notes.push('Its credit for this period is already used, so earn rate decides');
       }
       if (c.role === 'business') notes.push('Business card');
@@ -451,6 +451,7 @@
   }
 
   // ---------- offers & bonuses tab ----------
+  const PORTALS = [['Rakuten', 'https://www.rakuten.com'], ['Shop Through Chase', 'https://www.chase.com/personal/credit-cards/shop-through-chase'], ['Amex Rakuten (MR points)', 'https://www.rakuten.com'], ['Alaska Mileage Plan Shopping', 'https://shopping.alaskaair.com'], ['United MileagePlus Shopping', 'https://shopping.mileageplus.com'], ['TopCashback', 'https://www.topcashback.com'], ['Capital One Shopping', 'https://capitaloneshopping.com']];
   const OFFER_STATUS = { saved: ['Not used yet', 'warn'], spent: ['Spent, waiting for credit', 'accent'], credited: ['Credited', 'good'], expired: ['Expired', ''] };
   function offersHtml(m) {
     const cardOpts = m.cards.filter(c => c.role !== 'mirror').map(c => `<option value="${esc(c.key)}">${esc(c.name)}</option>`).join('');
@@ -470,7 +471,17 @@
           <button type="submit" class="primary">${icon('plus')} Add offer</button>
         </form>
         ${past.length ? `<details class="bn-hidden"><summary>${plural(past.length, 'past offer')}</summary><div class="bn-list">${past.map(offerRow).join('')}</div></details>` : ''}
-      </section>`;
+      </section>
+      <section class="bn-sec"><div class="bn-sec-head"><h3>Shopping portals</h3><span class="bn-sub">Rates you've seen on Rakuten, Shop Through Chase, airline portals and others. The checkout extension shows these for the store you're on.</span></div>
+        <div class="bn-list">${(state.portals || []).length ? state.portals.map(p => `<div class="bn-item static">${logo(p.store, null)}<span class="bn-item-main"><span class="bn-name">${esc(p.store)}: ${esc(p.rate)} via ${esc(p.portal)}</span><span class="bn-card">${p.note ? esc(p.note) + ' · ' : ''}checked ${esc((p.updated || '').slice(0, 10))}</span></span>
+          <span class="bn-item-side">${p.url ? `<a class="bn-small" href="${esc(p.url)}" target="_blank" rel="noopener">Open portal ↗</a>` : ''}<button type="button" class="ghost bn-small" data-act="portal-del" data-pid="${esc(p.id)}">Delete</button></span></div>`).join('') : '<div class="bn-empty">No portal rates yet.</div>'}</div>
+        <form class="bn-form" id="bn-portal-form">
+          <label>Store<input name="store" required placeholder="e.g. Target" autocomplete="off"></label>
+          <label>Portal<input name="portal" required list="bn-portal-list" placeholder="e.g. Rakuten" autocomplete="off"><datalist id="bn-portal-list">${PORTALS.map(p => `<option value="${esc(p[0])}">`).join('')}</datalist></label>
+          <label>Rate<input name="rate" required placeholder="e.g. 4% or 3x" autocomplete="off"></label>
+          <label>Note<input name="note" placeholder="optional" autocomplete="off"></label>
+          <button type="submit" class="primary">${icon('plus')} Add rate</button>
+        </form></section>`;
   }
   function offerRow(x) {
     const [t, k] = OFFER_STATUS[x.status];
@@ -481,6 +492,15 @@
         <span class="bn-row-actions">${x.status !== 'credited' ? `<button type="button" class="ghost bn-small" data-act="offer-done" data-oid="${esc(x.o.id)}">Mark credited</button>` : ''}<button type="button" class="ghost bn-small" data-act="offer-del" data-oid="${esc(x.o.id)}" aria-label="Delete offer">Delete</button></span></span></div>`;
   }
   function wireOffers() {
+    const pf = document.getElementById('bn-portal-form');
+    if (pf) pf.onsubmit = ev => {
+      ev.preventDefault();
+      const d = Object.fromEntries(new FormData(pf));
+      const url = (PORTALS.find(p => p[0].toLowerCase() === d.portal.trim().toLowerCase()) || [])[1];
+      state.portals = [...(state.portals || []).filter(p => !(p.store.toLowerCase() === d.store.trim().toLowerCase() && p.portal.toLowerCase() === d.portal.trim().toLowerCase())),
+        { id: uid(), store: d.store.trim(), portal: d.portal.trim(), rate: d.rate.trim(), note: d.note.trim(), url, updated: new Date().toISOString() }];
+      saveState(); rerender(true); say('Portal rate saved');
+    };
     const f = document.getElementById('bn-offer-form');
     if (!f) return;
     const exp = f.querySelector('[name=expires]'); exp.min = ymd(today());
@@ -648,6 +668,7 @@
     if (a === 'tab') { view.tab = t.dataset.tab; saveView(); return rerender(); }
     if (a === 'bonus-add') return bonusDialog(null, t.dataset.card);
     if (a === 'bonus-edit') return bonusDialog(t.dataset.card);
+    if (a === 'portal-del') { state.portals = (state.portals || []).filter(p => p.id !== t.dataset.pid); saveState(); return rerender(true); }
     if (a === 'offer-del') { state.offers = state.offers.filter(o => o.id !== t.dataset.oid); saveState(); return rerender(true); }
     if (a === 'offer-done') { const o = state.offers.find(x => x.id === t.dataset.oid); if (o) o.done = true; saveState(); return rerender(true); }
   }
@@ -866,5 +887,11 @@
 
   mount();
   // invalidate(): after a sync, the next visit recomputes from fresh transactions
+  // Shared access to the saved state for other modules (bills.js), so there's one writer and nothing gets overwritten.
+  let stateLoaded = null;
+  window.BenefitsState = {
+    async get() { if (!serverState) await (stateLoaded ||= loadState()); return state; },
+    async patch(fn) { if (!serverState) await (stateLoaded ||= loadState()); fn(state); saveState(); if (model) model = compute(model.catalog, model.cards, model.unmatched); return state; },
+  };
   window.BenefitsTab = { show: () => show(false), reload: () => show(true), invalidate: () => { model = null; }, get model() { return model; } };
 })();

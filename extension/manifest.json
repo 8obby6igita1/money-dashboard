@@ -1,0 +1,15 @@
+{
+  "manifest_version": 3,
+  "name": "Money: best card",
+  "version": "1.0.0",
+  "description": "Shows which of your cards to use, matching card-linked offers and portal rates at checkout. Private companion to money.dionshields.com.",
+  "icons": { "16": "icon16.png", "48": "icon48.png", "128": "icon128.png" },
+  "action": { "default_popup": "popup.html", "default_title": "Best card for this site", "default_icon": { "16": "icon16.png", "48": "icon48.png" } },
+  "background": { "service_worker": "background.js" },
+  "permissions": ["storage"],
+  "host_permissions": ["https://n8n.accel-ar-ate.io/*"],
+  "content_scripts": [
+    { "matches": ["https://money.dionshields.com/*"], "js": ["dashboard-session.js"], "run_at": "document_idle" },
+    { "matches": ["https://*/*"], "exclude_matches": ["https://money.dionshields.com/*", "https://n8n.accel-ar-ate.io/*"], "js": ["checkout.js"], "run_at": "document_idle" }
+  ]
+}

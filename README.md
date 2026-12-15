@@ -71,6 +71,13 @@ project (adds `BLOB_READ_WRITE_TOKEN`), then redeploy. Until then the function a
   "Money AI (Ask)" workflow (`n8n/build_money_ai.py`), POST `/webhook/money-ai/ask` with the session JWT. Claude gets
   read-only tools: `list_accounts`, `search_transactions`, `benefits_status`, `best_card_for` (the last two run
   `benefits-engine.js`). Uses the n8n "Anthropic API" credential; the conversation stays in this tab's sessionStorage.
+- **Bill assistant** (`bills.js`, Recurring tab): "Lower this bill" on an active charge posts to
+  `/webhook/money-ai/negotiate`. Claude searches current provider and competitor prices and returns a case (target price,
+  leverage, script, opening message, sources). Cases and outcomes live in the benefits state under `bills`; the panel above
+  the table totals yearly savings.
+- **Checkout extension** (`extension/`, load unpacked in Chrome): on cart and checkout pages it shows the best card,
+  matching card-linked offers and saved portal rates (Benefits → Offers & bonuses → Shopping portals). It picks up the
+  dashboard session when you visit money.dionshields.com and calls `/webhook/money-ai/best`. Not served by the site.
 - **Privacy mode** (eye button, or `H`) blurs every amount; the choice is remembered per browser.
 
 ## Keyboard shortcuts

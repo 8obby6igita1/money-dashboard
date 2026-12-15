@@ -64,6 +64,11 @@
       "source": "/n8n/:path*",
       "destination": "/",
       "permanent": false
+    },
+    {
+      "source": "/extension/:path*",
+      "destination": "/",
+      "permanent": false
     }
   ]
 }
