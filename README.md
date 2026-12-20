@@ -122,5 +122,7 @@ project (adds `BLOB_READ_WRITE_TOKEN`), then redeploy. Until then the function a
 - **Recurring calendar** (`calendar.js`), **allocation treemap and manual holdings/assets** (`invest.js`, state
   `manual_assets`), **⌘K search** (`search.js`), and **Ask history** (pinning, search, titles, copy, voice input; state
   `ask_chats`). Voice input needs `microphone=(self)` in `vercel.json`.
-- **Not yet server-side:** budget push alerts. Settings are saved (`spending.alerts`); the n8n alert check needs a node
-  that runs `SpendingEngine.budgetAlerts()` after each sync, as `benefits-engine.js` does for credits.
+- **Budget push alerts** run in the "Credit Card Dashboard (Plaid)" workflow's post-sync alert chain: `Alert Log` ->
+  `Budget State` (benefit_state) -> `Budget Txns` (this month plus 7 days) -> `Build Alerts`, which downloads the deployed
+  `spending-engine.js` and calls `budgetAlerts()`. The added code is in `n8n/budget-alerts-block.js`. Alerts go to the same
+  ntfy topic, are deduped through `alerts_log` (key `budget|<month>|<budget id>|near|over`), and open `#spending`.
