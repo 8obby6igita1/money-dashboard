@@ -103,3 +103,24 @@ project (adds `BLOB_READ_WRITE_TOKEN`), then redeploy. Until then the function a
 | `R` | Sync all accounts |
 | `Esc` | Back from a card or account page; close dialogs |
 | `?` | Show shortcuts |
+
+## Spending, Plan, search (Treasury-style additions)
+
+- **Spending tab** (`spending.js`, logic in `spending-engine.js`, which is pure so n8n can reuse it): week / month / year /
+  custom periods; income, expenses and saved against monthly targets; budgets per category with a shared-scale bar, pace
+  marker and account scope (all, only, all except); "Build budgets from my spending" (3-month averages); a cash-flow
+  diagram; 6-month in/out bars; and one transaction list across every card and bank account with search, type, status,
+  account, category and amount filters, six sort orders and CSV export. Recategorizing a transaction can apply to every
+  transaction from that merchant (learned rule). Transfers (card payments, moves between your accounts) are detected by
+  pairing equal and opposite amounts within 5 days plus card-payment patterns, and are left out unless you choose
+  otherwise; any transaction can be marked or unmarked. Manual transactions are entered amount-first.
+  Data comes from the existing `/card` and `/account` endpoints (400 days). Settings: state document `spending`.
+- **Plan tab** (`plan.js`): savings goals (tracked by linked account balances or an amount you enter) and spending
+  challenges; debt payoff planner comparing avalanche and snowball; calculators prefilled from your data (emergency
+  fund, FIRE, compound growth, subscriptions over time). State: `goals`, `debt`. Pinned goals show on Overview, with
+  this month's income / expenses / saved.
+- **Recurring calendar** (`calendar.js`), **allocation treemap and manual holdings/assets** (`invest.js`, state
+  `manual_assets`), **⌘K search** (`search.js`), and **Ask history** (pinning, search, titles, copy, voice input; state
+  `ask_chats`). Voice input needs `microphone=(self)` in `vercel.json`.
+- **Not yet server-side:** budget push alerts. Settings are saved (`spending.alerts`); the n8n alert check needs a node
+  that runs `SpendingEngine.budgetAlerts()` after each sync, as `benefits-engine.js` does for credits.

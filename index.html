@@ -369,6 +369,7 @@
   #alerts-btn.on .ico { color: var(--accent); fill: color-mix(in srgb, var(--accent) 22%, transparent); }
   .tabs a { display: inline-flex; align-items: center; gap: 7px; }
   .tabs .ico { width: 16px; height: 16px; opacity: .85; }
+  .tabs .ts { display: none; }
   .sm-block { display: none; }
   .up-name { font-weight: 600; }
   .up-sub { font-size: 13px; }
@@ -395,6 +396,7 @@
     .tabs a { flex: 1; flex-direction: column; gap: 3px; padding: 4px 0 2px; font-size: 10.5px; font-weight: 600;
       border-radius: 10px; letter-spacing: .01em; }
     .tabs .ico { width: 23px; height: 23px; opacity: 1; stroke-width: 1.8; }
+    .tabs a { min-width: 0; font-size: 10px; } .tabs .tl { display: none; } .tabs .ts { display: inline; }
     .tabs a[aria-current="page"] { box-shadow: none; color: var(--accent); }
     .tabs a[aria-current="page"] .ico { fill: color-mix(in srgb, var(--accent) 16%, transparent); }
 
@@ -627,19 +629,23 @@
     </div>
   </header>
   <nav class="tabs" aria-label="Sections">
-    <a href="#overview" data-tab="overview"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 13h8V3H3zM13 21h8V11h-8zM3 21h8v-6H3zM13 3v6h8V3z"/></svg><span>Overview</span></a>
-    <a href="#cards" data-tab="cards"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2.5"/><path d="M2 10h20M6 15h4"/></svg><span>Cards</span></a>
-    <a href="#cash" data-tab="cash"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10l9-6 9 6M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18"/></svg><span>Cash</span></a>
-    <a href="#investments" data-tab="investments"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17l6-6 4 4 8-8M15 7h6v6"/></svg><span>Investments</span></a>
-    <a href="#recurring" data-tab="recurring"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M17 2l4 4-4 4"/><path d="M3 11V9a3 3 0 013-3h15M7 22l-4-4 4-4"/><path d="M21 13v2a3 3 0 01-3 3H3"/></svg><span>Recurring</span></a>
-    <a href="#benefits" data-tab="benefits"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12v9H4v-9"/><path d="M2 7h20v5H2z"/><path d="M12 21V7"/><path d="M12 7H7.5a2.5 2.5 0 010-5C11 2 12 7 12 7zM12 7h4.5a2.5 2.5 0 000-5C13 2 12 7 12 7z"/></svg><span>Benefits</span></a>
+    <a href="#overview" data-tab="overview"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 13h8V3H3zM13 21h8V11h-8zM3 21h8v-6H3zM13 3v6h8V3z"/></svg><span class="tl">Overview</span><span class="ts">Home</span></a>
+    <a href="#spending" data-tab="spending"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M17 7.5c0-1.9-2.2-3-5-3s-5 1.1-5 3 2.2 2.7 5 3.4 5 1.5 5 3.6-2.2 3-5 3-5-1.1-5-3"/></svg><span class="tl">Spending</span><span class="ts">Spend</span></a>
+    <a href="#cards" data-tab="cards"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2.5"/><path d="M2 10h20M6 15h4"/></svg><span class="tl">Cards</span><span class="ts">Cards</span></a>
+    <a href="#cash" data-tab="cash"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10l9-6 9 6M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18"/></svg><span class="tl">Cash</span><span class="ts">Cash</span></a>
+    <a href="#investments" data-tab="investments"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17l6-6 4 4 8-8M15 7h6v6"/></svg><span class="tl">Investments</span><span class="ts">Invest</span></a>
+    <a href="#recurring" data-tab="recurring"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M17 2l4 4-4 4"/><path d="M3 11V9a3 3 0 013-3h15M7 22l-4-4 4-4"/><path d="M21 13v2a3 3 0 01-3 3H3"/></svg><span class="tl">Recurring</span><span class="ts">Bills</span></a>
+    <a href="#plan" data-tab="plan"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.2"/></svg><span class="tl">Plan</span><span class="ts">Plan</span></a>
+    <a href="#benefits" data-tab="benefits"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12v9H4v-9"/><path d="M2 7h20v5H2z"/><path d="M12 21V7"/><path d="M12 7H7.5a2.5 2.5 0 010-5C11 2 12 7 12 7zM12 7h4.5a2.5 2.5 0 000-5C13 2 12 7 12 7z"/></svg><span class="tl">Benefits</span><span class="ts">Perks</span></a>
   </nav>
 
   <section id="v-overview" class="view">
     <h2 class="sr-only" tabindex="-1">Overview</h2>
     <div class="attn" id="ov-attn" aria-label="Needs attention"></div>
     <div class="stats" id="ov-stats"></div>
+    <div id="ov-month"></div>
     <div class="panel chart" id="ov-chart"></div>
+    <div class="panel" id="ov-goals" style="display:none;margin-bottom:20px"></div>
     <div class="panel" id="ov-upcoming" style="margin-bottom:20px"></div>
     <div class="panel">
       <div class="panel-title"><span>Connections</span><span class="muted" style="font-weight:400;font-size:13px" id="ov-conn-count"></span></div>
@@ -755,6 +761,8 @@
     </div>
   </section>
 
+  <section id="v-spending" class="view"></section>
+  <section id="v-plan" class="view"></section>
   <section id="v-benefits" class="view"></section>
 </main>
 <div id="toasts" role="status" aria-live="polite"></div>
@@ -1678,6 +1686,9 @@ async function loadOverview() {
   skeleton('#ov-stats', 'stats');
   await Promise.all([loadAccounts(), fetchCards(), loadExcluded()]);
   renderOverview();
+  // This month's income/expenses/saved and pinned goals load after the page is up, so they never slow it down.
+  whenReady('SpendingTab').then(() => SpendingTab.strip('#ov-month'));
+  whenReady('PlanTab').then(() => PlanTab.pinned('#ov-goals'));
 }
 function renderOverview() {
   const accts = acctData.accounts;
@@ -2506,9 +2517,9 @@ function updateAlertsBtn(a) {
 $('#alerts-btn').addEventListener('click', e => openAlerts(e.currentTarget));
 
 // ---------- routing ----------
-const TABS = ['overview', 'cards', 'cash', 'investments', 'recurring', 'benefits'];
-const TAB_TITLE = { overview: 'Overview', cards: 'Cards', cash: 'Cash', investments: 'Investments', recurring: 'Recurring', benefits: 'Benefits' };
-const VIEW_SECTION = { overview: '#v-overview', cards: '#list', cash: '#v-cash', investments: '#v-inv', recurring: '#v-rec', benefits: '#v-benefits', card: '#detail', account: '#acct' };
+const TABS = ['overview', 'spending', 'cards', 'cash', 'investments', 'recurring', 'plan', 'benefits'];
+const TAB_TITLE = { overview: 'Overview', spending: 'Spending', plan: 'Plan', cards: 'Cards', cash: 'Cash', investments: 'Investments', recurring: 'Recurring', benefits: 'Benefits' };
+const VIEW_SECTION = { overview: '#v-overview', spending: '#v-spending', plan: '#v-plan', cards: '#list', cash: '#v-cash', investments: '#v-inv', recurring: '#v-rec', benefits: '#v-benefits', card: '#detail', account: '#acct' };
 function parseHash() {
   const h = location.hash.slice(1);
   let m;
@@ -2519,6 +2530,12 @@ function parseHash() {
 function setActiveTab(tab) {
   document.querySelectorAll('.tabs a').forEach(a => {
     if (a.dataset.tab === tab) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+  });
+}
+// Modules load with defer; wait for one to register its global before using it.
+function whenReady(name) {
+  return window[name] ? Promise.resolve(window[name]) : new Promise(res => {
+    const t = setInterval(() => { if (window[name]) { clearInterval(t); res(window[name]); } }, 50);
   });
 }
 function whenBenefitsReady() {
@@ -2532,6 +2549,8 @@ async function renderView(r) {
   else if (r.view === 'cash') await loadCash();
   else if (r.view === 'investments') await loadInvestments();
   else if (r.view === 'recurring') await loadRecurring();
+  else if (r.view === 'spending') { await Promise.all([whenReady('SpendingTab'), whenBenefitsReady()]); await SpendingTab.show(); }
+  else if (r.view === 'plan') { await Promise.all([whenReady('PlanTab'), whenBenefitsReady()]); await PlanTab.show(); }
   else if (r.view === 'benefits') { await whenBenefitsReady(); await Promise.all([BenefitsTab.show(), loadAccounts()]); }
   else if (r.view === 'card') { await loadDetail(r.id, { keepView: r.sameView }); }
   else if (r.view === 'account') { await loadAccountDetail(r.id, r.sameView); }
@@ -2611,7 +2630,7 @@ async function runSync(startRequest, opts = {}) {
   try {
     const res = await startRequest();
     const { failed } = await waitForSync(res.started_at, { itemId: res.item_id, ...opts });
-    invalidate();
+    invalidate(); window.SpendingTab?.invalidate();
     await route();
     setBusy(btn, false);
     flashButton(btn, !failed.length, failed.length ? 'Check' : 'Synced');
@@ -2815,5 +2834,11 @@ route().then(() => cached(BASE + '/settings')).then(r => updateAlertsBtn(r.alert
   <script src="/ask.js" defer></script>
   <script src="/bills.js" defer></script>
   <script src="/apple.js" defer></script>
+  <script src="/spending-engine.js" defer></script>
+  <script src="/spending.js" defer></script>
+  <script src="/plan.js" defer></script>
+  <script src="/calendar.js" defer></script>
+  <script src="/invest.js" defer></script>
+  <script src="/search.js" defer></script>
 </body>
 </html>
